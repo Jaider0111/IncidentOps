@@ -1,16 +1,16 @@
 """Módulo determinista para el cálculo y evaluación de acuerdos de nivel de servicio (SLA).
 
-NOTA PEDAGÓGICA (Semana 1):
-Este módulo contiene una simplificación/deuda técnica intencional que será analizada
-durante la Fase 1 (auditoría de contexto con LSP) y corregida en la Actividad Autónoma:
-- Actualmente calcula `elapsed_minutes` usando tiempo calendario continuo (24/7) para
-  TODOS los niveles de severidad, ignorando la propiedad `operates_24x7=False` de los
-  incidentes P2 y P3 (que solo deberían descontar tiempo en horario hábil: Lunes a Viernes,
-  08:00 a 18:00).
+Reglas (ver `docs/adr/002-calculo-sla-horario-habil.md`):
+- P0 y P1 (`operates_24x7=True`) cuentan minutos de calendario continuo.
+- P2 y P3 (`operates_24x7=False`) solo cuentan minutos dentro del horario hábil:
+  lunes a viernes de 08:00 a 18:00 (máximo 600 minutos por día). Sábados, domingos y
+  minutos fuera de la ventana no descuentan SLA.
+- Un incidente no resuelto requiere escalamiento cuando alcanza el 75% de su SLA
+  (`escalation_threshold_ratio`) o cuando ya lo incumplió.
 """
 
-from datetime import datetime
-from typing import Dict
+from datetime import datetime, time, timedelta
+from typing import Dict, List, Tuple
 
 from src.models import Incident, SLAEvaluation, SLARule, SeverityLevel
 
@@ -29,6 +29,36 @@ def get_sla_rule_for_severity(severity: SeverityLevel) -> SLARule:
     return SLA_POLICY_TABLE[severity]
 
 
+BUSINESS_DAY_START = time(8, 0)
+BUSINESS_DAY_END = time(18, 0)
+BUSINESS_WEEKDAYS = range(0, 5)  # lunes (0) a viernes (4)
+
+
+def _calendar_minutes(start: datetime, end: datetime) -> int:
+    """Minutos completos de calendario continuo (24/7) entre dos instantes."""
+    return int((end - start).total_seconds() // 60)
+
+
+def _business_minutes(start: datetime, end: datetime) -> int:
+    """Minutos completos dentro del horario hábil entre `start` y `end`.
+
+    Recorre una vez cada día del intervalo (O(D)) y suma la intersección de
+    `[start, end]` con la ventana hábil de ese día.
+    """
+    total_seconds = 0.0
+    day = start.date()
+    while day <= end.date():
+        if day.weekday() in BUSINESS_WEEKDAYS:
+            window_start = datetime.combine(day, BUSINESS_DAY_START)
+            window_end = datetime.combine(day, BUSINESS_DAY_END)
+            overlap_start = max(start, window_start)
+            overlap_end = min(end, window_end)
+            if overlap_end > overlap_start:
+                total_seconds += (overlap_end - overlap_start).total_seconds()
+        day += timedelta(days=1)
+    return int(total_seconds // 60)
+
+
 def evaluate_sla_status(incident: Incident, reference_time: datetime) -> SLAEvaluation:
     """Evalúa si un incidente ha incumplido su SLA o requiere escalamiento preventivo.
 
@@ -45,19 +75,17 @@ def evaluate_sla_status(incident: Incident, reference_time: datetime) -> SLAEval
     if end_time < incident.created_at:
         raise ValueError("El tiempo de referencia no puede ser anterior a la creación.")
 
-    # TODO(week-1-taller): Cuando rule.operates_24x7 es False (P2 y P3), solo deben
-    # contabilizarse los minutos dentro del horario hábil (Lunes-Viernes 08:00-18:00).
-    delta_seconds = (end_time - incident.created_at).total_seconds()
-    elapsed_minutes = int(delta_seconds // 60)
+    if rule.operates_24x7:
+        elapsed_minutes = _calendar_minutes(incident.created_at, end_time)
+    else:
+        elapsed_minutes = _business_minutes(incident.created_at, end_time)
 
     remaining_minutes = rule.max_resolution_minutes - elapsed_minutes
     is_breached = elapsed_minutes > rule.max_resolution_minutes
 
     escalation_limit = int(rule.max_resolution_minutes * rule.escalation_threshold_ratio)
-    requires_escalation = (
-        incident.status != "RESOLVED"
-        and not is_breached
-        and elapsed_minutes >= escalation_limit
+    requires_escalation = incident.status != "RESOLVED" and (
+        is_breached or elapsed_minutes >= escalation_limit
     )
 
     return SLAEvaluation(
@@ -71,31 +99,76 @@ def evaluate_sla_status(incident: Incident, reference_time: datetime) -> SLAEval
     )
 
 
-def _run_demo() -> None:
-    """Ejecuta una demostración rápida del cálculo determinista de SLA."""
-    print("=== Demostración de Cálculo Determinista de SLA ===")
-    sample_incident = Incident(
-        incident_id="INC-2001",
-        title="Latencia elevada en reporte de órdenes",
-        component="reporting-api",
-        severity="P2",
-        status="OPEN",
-        created_at=datetime(2026, 11, 6, 17, 0, 0),  # Viernes 17:00
-    )
-    # Lunes siguiente a las 09:00 (solo 2 horas hábiles reales, pero 64 horas calendario)
-    monday_morning = datetime(2026, 11, 9, 9, 0, 0)
-    evaluation = evaluate_sla_status(sample_incident, reference_time=monday_morning)
+def _edge_cases() -> List[Tuple[str, Incident, datetime, int, bool, bool]]:
+    """Casos borde: (descripción, incidente, evaluación, minutos, incumplido, escalar)."""
 
-    print(f"Incidente: {evaluation.incident_id} (Severidad {evaluation.severity})")
-    print(f"Minutos transcurridos calculados: {evaluation.elapsed_minutes} min")
-    print(f"Minutos permitidos por SLA:       {evaluation.allowed_minutes} min")
-    print(f"¿SLA Incumplido?:                 {evaluation.is_breached}")
-    print(
-        "Nota: Observa que para un ticket P2 creado el viernes a las 17:00 y evaluado "
-        "el lunes a las 09:00 se contaron todo el sábado y domingo como tiempo activo."
-    )
+    def make(case_id: str, severity: SeverityLevel, created: datetime) -> Incident:
+        return Incident(
+            incident_id=case_id,
+            title=f"Caso borde {case_id}",
+            component="reporting-api",
+            severity=severity,
+            status="OPEN",
+            created_at=created,
+        )
+
+    # 2026-11-05 es jueves; 2026-11-06 viernes; 2026-11-09 lunes.
+    return [
+        ("P2 vie 17:00 -> lun 09:00 (cruza fin de semana)",
+         make("EDGE-1", "P2", datetime(2026, 11, 6, 17, 0)), datetime(2026, 11, 9, 9, 0),
+         120, False, False),
+        ("P2 vie 18:30 -> lun 08:30 (creado fuera de horario)",
+         make("EDGE-2", "P2", datetime(2026, 11, 6, 18, 30)), datetime(2026, 11, 9, 8, 30),
+         30, False, False),
+        ("P2 sáb 10:00 -> lun 10:00 (creado en fin de semana)",
+         make("EDGE-3", "P2", datetime(2026, 11, 7, 10, 0)), datetime(2026, 11, 9, 10, 0),
+         120, False, False),
+        ("P3 jue 16:00 -> mar 09:00 (varios días)",
+         make("EDGE-4", "P3", datetime(2026, 11, 5, 16, 0)), datetime(2026, 11, 10, 9, 0),
+         1380, False, True),
+        ("P2 vie 08:00 -> vie 22:00 sig. semana (semana completa)",
+         make("EDGE-5", "P2", datetime(2026, 11, 6, 8, 0)), datetime(2026, 11, 13, 22, 0),
+         3600, True, True),
+        ("P0 vie 17:00 -> lun 09:00 (24/7, cuenta el fin de semana)",
+         make("EDGE-6", "P0", datetime(2026, 11, 6, 17, 0)), datetime(2026, 11, 9, 9, 0),
+         3840, True, True),
+        ("P2 jue 08:00 -> jue 14:00 (360 min = 75%, escala sin incumplir)",
+         make("EDGE-7", "P2", datetime(2026, 11, 5, 8, 0)), datetime(2026, 11, 5, 14, 0),
+         360, False, True),
+        ("P2 jue 08:00 -> jue 13:59 (359 min, aún no escala)",
+         make("EDGE-8", "P2", datetime(2026, 11, 5, 8, 0)), datetime(2026, 11, 5, 13, 59),
+         359, False, False),
+        ("P1 jue 10:00 -> jue 13:00 (180 min = 75% de 240)",
+         make("EDGE-9", "P1", datetime(2026, 11, 5, 10, 0)), datetime(2026, 11, 5, 13, 0),
+         180, False, True),
+    ]
+
+
+def _run_demo() -> None:
+    """Verifica de forma determinista los casos borde del cálculo de SLA."""
+    print("=== Verificación de Cálculo de SLA (24/7 vs. horario hábil L-V 08:00-18:00) ===")
+    print(f"{'Caso':<70} | {'Min.':>5} | {'Esp.':>5} | {'Incump.':<7} | {'Escalar':<7} | OK")
+    print("-" * 112)
+    failures = 0
+    for description, incident, reference, minutes, breached, escalate in _edge_cases():
+        result = evaluate_sla_status(incident, reference_time=reference)
+        ok = (
+            result.elapsed_minutes == minutes
+            and result.is_breached == breached
+            and result.requires_escalation == escalate
+        )
+        failures += 0 if ok else 1
+        print(
+            f"{description:<70} | {result.elapsed_minutes:>5} | {minutes:>5} | "
+            f"{str(result.is_breached):<7} | {str(result.requires_escalation):<7} | "
+            f"{'OK' if ok else 'FALLA'}"
+        )
+    print("-" * 112)
+    total = len(_edge_cases())
+    print(f"Resultado: {total - failures}/{total} casos correctos.")
+    if failures:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
     _run_demo()
-

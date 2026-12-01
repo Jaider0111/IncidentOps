@@ -1,12 +1,9 @@
-"""Repositorio SQLite de incidentes con un cuello de botella de rendimiento intencional.
+"""Repositorio SQLite de incidentes y benchmark de `get_active_incidents_summary`.
 
-NOTA PEDAGÓGICA (Semana 1 — Fase 2):
-El método `get_active_incidents_summary` presenta un problema clásico de rendimiento
-cuando la tabla supera los 10,000 registros:
-1. Carga todos los registros de la tabla `incidents` en memoria sin filtrar en SQL.
-2. Ejecuta una consulta SQL individual a `sla_policies` dentro de un bucle por cada
-   incidente activo (anti-patrón de consultas N+1).
-3. No utiliza índices ni paginación.
+Optimizado según `docs/adr/001-optimizacion-consulta-incidentes.md`:
+1. Filtra en SQLite por componente y estados activos con una consulta parametrizada.
+2. Elimina la consulta N+1 a `sla_policies` dentro del bucle.
+3. Usa el índice compuesto `idx_incidents_component_status (component, status)`.
 """
 
 import argparse
@@ -183,13 +180,13 @@ def _run_benchmark() -> None:
         found_count = len(active)
     elapsed_ms = (time.perf_counter() - start) * 1000
 
-    print("=== Resultado del Benchmark (Antes de Refactorizar) ===")
+    print("=== Resultado del Benchmark (consulta optimizada, ADR-001) ===")
     print(f"Incidentes activos encontrados para 'payments-gateway': {found_count}")
     print(f"Tiempo total ({args.iterations} ejecuciones sobre {args.records} filas): {elapsed_ms:.2f} ms")
     print(f"Promedio por consulta: {elapsed_ms / args.iterations:.2f} ms")
     print(
-        "Diagnóstico: `get_active_incidents_summary` escanea toda la tabla en memoria "
-        "y ejecuta consultas N+1 por cada fila activa."
+        "Consulta: una sola sentencia parametrizada filtrada por componente y estado, "
+        "sin consultas N+1 a `sla_policies`."
     )
 
 
