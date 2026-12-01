@@ -1,0 +1,38 @@
+# IncidentOps
+
+**IncidentOps** es un sistema backend en Python gestionado con [`uv`](https://docs.astral.sh/uv/) que administra reportes de incidentes de software, evalúa acuerdos de nivel de servicio (**SLA**) sobre SQLite y ejecuta reglas de **triaje y enrutamiento de tickets**.
+
+Este repositorio sirve como banco de pruebas práctico para *Ingeniería de Software Asistida por Inteligencia Artificial (ISIA)* bajo un enfoque **100% *AI for Software Engineering***.
+
+---
+
+## Estado actual (Semana 2)
+
+Desde la Semana 2 el proyecto sigue **Spec-Driven Development** y **Arquitectura Hexagonal** (`docs/adr/003-arquitectura-hexagonal.md`). Consulta:
+
+- [`AGENTS.md`](AGENTS.md): estructura y comandos para operar el repositorio.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): hitos H001–H004.
+- [`.specify/memory/constitution.md`](.specify/memory/constitution.md): Constitución oficial.
+- [`specs/`](specs/): especificaciones de cada hito.
+- [`docs/practica-semana2.md`](docs/practica-semana2.md): bitácora de la práctica guiada de la Semana 2 (hecha con Claude Code).
+- [`CLAUDE.md`](CLAUDE.md): punto de entrada para Claude Code (importa `AGENTS.md`).
+
+## Instalación y verificación
+
+```bash
+uv sync
+uv run ruff check src/
+uv run pytest -v
+uv run python -m src.adapters.inbound.cli triage --incident-id INC-1001 --raw-text "HTTP 502 Bad Gateway en pasarela de pagos"
+uv run python -m src.adapters.inbound.cli summary
+```
+
+## Herramientas heredadas de la Semana 1
+
+```bash
+uv run python -m src.context_audit --symbol evaluate_sla_status
+uv run python -m src.context_audit --compare-formats
+uv run python -m src.domain.triage_rules
+uv run python -m src.domain.sla_calculator
+uv run python -m src.adapters.outbound.sqlite_repository --records 10000
+```
