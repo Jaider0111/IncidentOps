@@ -1,4 +1,4 @@
-"""Entidades de dominio y tipos de datos para IncidentOps."""
+"""Entidades de dominio y tipos de datos para IncidentOps (núcleo puro, solo stdlib)."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -6,6 +6,7 @@ from typing import Literal, Optional
 
 SeverityLevel = Literal["P0", "P1", "P2", "P3"]
 IncidentStatus = Literal["OPEN", "IN_PROGRESS", "ESCALATION_REQUIRED", "RESOLVED"]
+ACTIVE_STATUSES: tuple[IncidentStatus, ...] = ("OPEN", "IN_PROGRESS")
 RecommendedTeam = Literal[
     "Backend-Core",
     "Platform-SRE",
@@ -34,6 +35,7 @@ class Incident:
     status: IncidentStatus
     created_at: datetime
     resolved_at: Optional[datetime] = None
+    duplicate_group_key: Optional[str] = None
 
 
 @dataclass(frozen=True)

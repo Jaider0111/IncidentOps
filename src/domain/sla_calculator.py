@@ -12,7 +12,7 @@ Reglas (ver `docs/adr/002-calculo-sla-horario-habil.md`):
 from datetime import datetime, time, timedelta
 from typing import Dict, List, Tuple
 
-from src.models import Incident, SLAEvaluation, SLARule, SeverityLevel
+from src.domain.models import Incident, SLAEvaluation, SLARule, SeverityLevel
 
 SLA_POLICY_TABLE: Dict[SeverityLevel, SLARule] = {
     "P0": SLARule(severity="P0", max_resolution_minutes=60, operates_24x7=True),

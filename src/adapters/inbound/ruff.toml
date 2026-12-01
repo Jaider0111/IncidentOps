@@ -1,0 +1,12 @@
+# Frontera hexagonal: los adaptadores primarios delegan en IncidentService.
+extend = "../../../pyproject.toml"
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "parents"
+
+[lint.flake8-tidy-imports.banned-api]
+"sqlite3".msg = "Los adaptadores primarios no usan drivers de BD; obtén el repositorio con src.adapters.outbound.factory."
+"sqlalchemy".msg = "Sin ORMs (Constitución, ADR-001)."
+"src.adapters.outbound.sqlite_repository".msg = "No importes repositorios concretos; usa src.adapters.outbound.factory."
+"src.domain.triage_rules".msg = "No invoques reglas del dominio directamente; delega en IncidentService (paridad REST/CLI)."
+"src.domain.sla_calculator".msg = "No invoques reglas del dominio directamente; delega en IncidentService (paridad REST/CLI)."

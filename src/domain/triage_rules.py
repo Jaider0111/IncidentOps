@@ -7,7 +7,7 @@ como "urgente" u "hoy". Para cada reporte determina:
 - `severity` (P0–P3) y `component` (mismos identificadores que usa el repositorio,
   p. ej. `payments-gateway`).
 - `recommended_team`: `Backend-Core`, `Platform-SRE`, `Data-DBA` o `Security-IAM`.
-- `duplicate_group_key`: `<component>:<symptom_category>`, que agrupa reportes del
+- `duplicate_group_key`: `<component>:<symptom-category>` (ambos en kebab-case), que agrupa reportes del
   mismo problema subyacente (p. ej. INC-1001 e INC-1006).
 """
 
@@ -17,9 +17,9 @@ from typing import Dict, List
 import re
 import unicodedata
 
-from src.models import SeverityLevel, TriageResult, RecommendedTeam
+from src.domain.models import SeverityLevel, TriageResult, RecommendedTeam
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_DATA_PATH = PROJECT_ROOT / "data" / "sample_incidents.json"
 
 
@@ -129,18 +129,9 @@ def _classify_severity(
             "Existe riesgo crítico para el aislamiento multi-tenant.",
         )
 
-    # P0: indisponibilidad global de pagos.
-    global_impact = _contains_any(text, (
-        "todas las transacciones",
-        "ningun comercio",
-        "ningun cliente",
-        "todos los comercios",
-        "nuestros clientes",
-        "a nuestros clientes",
-        "servicio indisponible",
-        "caida global",
-    ))
-
+    # P0: la pasarela de pagos responde HTTP 502 / no permite cobrar. Un 502 del
+    # gateway significa que el servicio crítico de cobro no está disponible para
+    # nadie, aunque el reporte no lo diga explícitamente (Spec 001, escenario 4).
     payment_failure = (
         component == "payments-gateway"
         and _contains_any(text, (
@@ -153,12 +144,12 @@ def _classify_severity(
         ))
     )
 
-    if payment_failure and global_impact:
+    if payment_failure:
         return (
             "P0",
             "Indisponibilidad de la pasarela de pagos mediante "
-            "errores HTTP 502 con afectación generalizada de "
-            "las transacciones comerciales.",
+            "errores HTTP 502 que impiden procesar las "
+            "transacciones comerciales.",
         )
 
     # P1: saturación severa de infraestructura compartida.
@@ -276,22 +267,22 @@ def _identify_symptom(
     """Identifica una categoría estable del síntoma."""
 
     if component == "payments-gateway":
-        return "http_502_payment_unavailable"
+        return "http-502-outage"
 
     if component == "tenant-authorization":
-        return "cross_tenant_data_exposure"
+        return "cross-tenant-data-exposure"
 
     if component == "database-cluster":
-        return "connection_pool_saturation"
+        return "connection-pool-saturation"
 
     if component == "auth-identity":
-        return "individual_account_locked"
+        return "individual-account-locked"
 
     if component == "frontend-ui":
-        return "cosmetic_button_styling"
+        return "cosmetic-button-styling"
 
     if component == "infra-certificates":
-        return "staging_certificate_expiration"
+        return "staging-certificate-expiration"
 
     if component == "reporting-api":
         if _contains_any(text, (
@@ -300,11 +291,11 @@ def _identify_symptom(
             "exportación",
             "csv",
         )):
-            return "slow_export_generation"
+            return "slow-export-generation"
 
-        return "slow_large_dataset_query"
+        return "slow-large-dataset-query"
 
-    return "general_unclassified_symptom"
+    return "general-unclassified-symptom"
 
 
 def classify_incident_report(
@@ -350,7 +341,7 @@ def _run_triage_audit() -> None:
     """Ejecuta el motor sobre los 10 incidentes de prueba y muestra los grupos de duplicados."""
     incidents: List[Dict[str, str]] = json.loads(SAMPLE_DATA_PATH.read_text(encoding="utf-8"))
 
-    print("=== Auditoría del Motor de Triaje (`src/triage_rules.py`) ===")
+    print("=== Auditoría del Motor de Triaje (`src/domain/triage_rules.py`) ===")
     header = (
         f"{'ID':<9} | {'Sev.':<4} | {'Componente':<20} | {'Equipo':<12} | "
         f"{'Clave de duplicado'}"
