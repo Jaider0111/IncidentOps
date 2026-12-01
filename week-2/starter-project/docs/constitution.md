@@ -18,7 +18,7 @@ Las reglas de negocio existen **una sola vez**, en `src/domain/`, y ninguna capa
 - **Escalamiento**: un incidente no resuelto requiere escalamiento al alcanzar el **75 %** de su SLA o al incumplirlo (ADR-002).
 - **Triaje por impacto real** (radio de afectación, seguridad multi-tenant, disponibilidad), nunca por palabras de prisa como "urgente" u "hoy".
 - **Equipos válidos**: `Backend-Core`, `Platform-SRE`, `Data-DBA`, `Security-IAM`.
-- **Estados**: `OPEN`, `IN_PROGRESS`, `ESCALATION_REQUIRED`, `RESOLVED`. Se consideran activos `OPEN` e `IN_PROGRESS`.
+- **Estados**: `OPEN`, `IN_PROGRESS`, `ESCALATION_REQUIRED`, `RESOLVED`. Se consideran activos `OPEN` e `IN_PROGRESS`; se consideran abiertos (para duplicados) todos menos `RESOLVED`.
 - **Clave de duplicados**: `<component>:<symptom-category>`, ambos en kebab-case (p. ej. `payments-gateway:http-502-outage`).
 - Mismo insumo ⇒ mismo resultado: sin aleatoriedad, red ni reloj implícito en el dominio (el instante de referencia siempre se recibe como parámetro).
 
@@ -32,7 +32,7 @@ Las reglas de negocio existen **una sola vez**, en `src/domain/`, y ninguna capa
 ## III. Gobernanza técnica y calidad
 
 - Python ≥ 3.10 gestionado exclusivamente con `uv` (`uv add`, `uv run`).
-- FastAPI + Pydantic v2 para REST; Typer para CLI; SQLite3 estándar sin ORMs pesados (ADR-001). **Cualquier cambio de motor de BD requiere su propio ADR previo.**
+- FastAPI + Pydantic v2 para REST; Typer para CLI; persistencia sin ORM: SQLite3 estándar para desarrollo y pruebas (ADR-001) y PostgreSQL con `psycopg[binary]` en contenedores, elegidos por `DATABASE_URL` (ADR-004). **Cualquier otro cambio de motor de BD requiere su propio ADR previo.**
 - Cada hito se especifica en BDD (`Given / When / Then`) en lenguaje de negocio, y cada escenario tiene su prueba de aceptación automatizada con `pytest`.
 - Puertas de calidad obligatorias antes de dar un hito por terminado: `uv run ruff check src/` (fronteras hexagonales) y `uv run pytest -v` al 100 %.
 - Una decisión estructural nueva se registra como ADR (formato MADR, `docs/adr/000-template.md`); los ADR aceptados son append-only.

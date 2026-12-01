@@ -1,6 +1,7 @@
 """Esquemas Pydantic v2 del adaptador REST (contratos HTTP, no reglas de negocio)."""
 
-from typing import List
+from datetime import datetime
+from typing import List, Optional
 
 from pydantic import BaseModel
 
@@ -35,3 +36,40 @@ class ActiveIncidentsSummaryResponse(BaseModel):
     total_active: int
     breached_count: int
     incidents: List[ActiveIncidentItem]
+
+
+class CreateIncidentRequest(BaseModel):
+    title: str
+    raw_text: str
+    incident_id: Optional[str] = None
+    created_at: Optional[datetime] = None
+    status: Optional[str] = None
+
+
+class IncidentCreatedResponse(BaseModel):
+    incident_id: str
+    title: str
+    status: str
+    created_at: datetime
+    severity: str
+    component: str
+    recommended_team: str
+    duplicate_group_key: str
+    rationale: str
+    is_duplicate: bool
+    duplicate_of: List[str]
+
+
+class SLAEvaluationResponse(BaseModel):
+    incident_id: str
+    severity: str
+    elapsed_minutes: int
+    allowed_minutes: int
+    remaining_minutes: int
+    is_breached: bool
+    requires_escalation: bool
+
+
+class HealthResponse(BaseModel):
+    status: str
+    database: str

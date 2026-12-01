@@ -1,13 +1,18 @@
 <!--
 Sync Impact Report
-- Versión: 1.0.0 → 1.0.1 (PATCH: aclaraciones, sin cambios de principios)
-- Motivo: el agente elegido es Claude Code; Spec Kit cambió de integración opencode → claude
-  (`specify integration switch claude`). Los comandos pasan a ser skills `/speckit-*`.
-- Principios modificados: ninguno (I–V se mantienen con el mismo título)
-- Secciones modificadas: "Flujo de trabajo y puertas de calidad" (nombres de comandos `/speckit-*`)
+- Versión: 1.0.1 → 1.1.0 (MINOR: se amplía materialmente el principio IV y el stack)
+- Motivo: ADR-004 (Aceptado, 2026-12-01) aprueba persistencia dual SQLite/PostgreSQL sin ORM
+  con `psycopg[binary]`, selección por `DATABASE_URL`, fechas ISO 8601 en TEXT y runtime con
+  Docker Compose (`api` + `db`). Reemplaza parcialmente la restricción "solo sqlite3" de ADR-001.
+- Principios modificados:
+  - IV. "Persistencia intercambiable gobernada por ADR" → incorpora PostgreSQL vía psycopg, sin ORM.
+  - I. Núcleo determinista único → aclara "abiertos" (OPEN, IN_PROGRESS, ESCALATION_REQUIRED) para
+    duplicados, distinto de "activos" (hallazgo T1 de /speckit-analyze del Hito 003).
+- Secciones modificadas: "Stack tecnológico" (psycopg[binary], Docker Compose, PostgreSQL 16).
 - Secciones añadidas / eliminadas: ninguna
-- Plantillas revisadas: .specify/templates/constitution-template.md ✅ (estructura de encabezados respetada)
-  .specify/templates/plan-template.md ✅ · spec-template.md ✅ · tasks-template.md ✅
+- Plantillas revisadas: .specify/templates/plan-template.md ✅ (el Constitution Check es genérico)
+  spec-template.md ✅ · tasks-template.md ✅ · constitution-template.md ✅
+- Archivos de apoyo actualizados: docs/constitution.md ✅ · AGENTS.md ✅
 - Pendientes: ninguno
 -->
 
@@ -22,7 +27,7 @@ Las reglas de negocio viven una sola vez en `src/domain/` (`models.py`, `triage_
 - Severidades P0 (60 min) y P1 (240 min) en calendario 24/7; P2 (480 min) y P3 (1440 min) solo en horario hábil L–V 08:00–18:00.
 - Escalamiento obligatorio al alcanzar el 75 % del SLA o al incumplirlo, mientras el incidente no esté `RESOLVED`.
 - Triaje por impacto real, nunca por palabras de prisa; equipos válidos: `Backend-Core`, `Platform-SRE`, `Data-DBA`, `Security-IAM`.
-- Estados `OPEN`, `IN_PROGRESS`, `ESCALATION_REQUIRED`, `RESOLVED`; activos = `OPEN` e `IN_PROGRESS`.
+- Estados `OPEN`, `IN_PROGRESS`, `ESCALATION_REQUIRED`, `RESOLVED`; **activos** (resumen) = `OPEN` e `IN_PROGRESS`; **abiertos** (duplicados) = todo lo que no está `RESOLVED`.
 - Clave de duplicados `<component>:<symptom-category>` en kebab-case.
 - Mismo insumo ⇒ mismo resultado: el instante de referencia siempre es un parámetro explícito.
 
@@ -44,7 +49,13 @@ Toda capacidad de negocio se expone a la vez por REST y por CLI invocando **el m
 
 ### IV. Persistencia intercambiable gobernada por ADR
 
-SQLite3 estándar sin ORMs pesados (ADR-001): consultas parametrizadas, filtrado en SQL, sin N+1 y con el índice compuesto `(component, status)`. Cambiar o añadir un motor de BD exige un ADR específico previo (formato MADR) y un nuevo adaptador que cumpla `IncidentRepositoryPort`.
+Dos motores aprobados, ambos **sin ORM** y detrás de `IncidentRepositoryPort` (ADR-001, ADR-004):
+
+- **SQLite3** estándar para desarrollo local y pruebas rápidas sin contenedores (`sqlite:///…` o `DATABASE_URL` ausente → `:memory:`).
+- **PostgreSQL** con el driver `psycopg[binary]` para producción en contenedores (`postgresql://…`).
+- `src/adapters/outbound/factory.py` es el único punto que elige el motor a partir de `DATABASE_URL`.
+- Reglas comunes: SQL escrito a mano y parametrizado, filtrado en SQL, sin N+1, índices compuestos `(component, status)` y `(duplicate_group_key, status)`, fechas guardadas como TEXT ISO 8601 en hora local para que ambos motores devuelvan los mismos instantes, y `check_health()` con una consulta real (`SELECT 1`).
+- Añadir otro motor o un ORM exige un ADR nuevo previo (formato MADR) y un adaptador que cumpla el puerto.
 
 ### V. Especificación BDD y pruebas de aceptación obligatorias
 
@@ -52,7 +63,7 @@ Cada hito parte de un `spec.md` en lenguaje ubicuo de negocio con escenarios `Gi
 
 ## Stack tecnológico
 
-Python ≥ 3.10 gestionado con `uv` (`uv add`, `uv run`); FastAPI + Pydantic v2 (solo en el adaptador REST); Typer; SQLite3 estándar; `pytest` + `httpx`; Ruff para análisis estático. No se agregan dependencias sin que una especificación o plan aprobado las justifique.
+Python ≥ 3.10 gestionado con `uv` (`uv add`, `uv run`); FastAPI + Pydantic v2 (solo en el adaptador REST); Typer; SQLite3 estándar y PostgreSQL 16 vía `psycopg[binary]` (solo en `src/adapters/outbound/`); Docker Compose para el runtime (`api` + `db`); `pytest` + `httpx`; Ruff para análisis estático. No se agregan dependencias sin que una especificación o plan aprobado las justifique.
 
 ## Flujo de trabajo y puertas de calidad
 
@@ -64,4 +75,4 @@ Python ≥ 3.10 gestionado con `uv` (`uv add`, `uv run`); FastAPI + Pydantic v2 
 
 Esta Constitución prevalece sobre cualquier otra práctica del repositorio. `AGENTS.md` (importado por `CLAUDE.md`) describe cómo operar el repositorio y no puede contradecirla. Toda enmienda requiere: (1) un ADR cuando cambie una decisión estructural, (2) actualizar este archivo con su Sync Impact Report y versión semántica (MAJOR: se elimina o redefine un principio; MINOR: se agrega un principio o sección; PATCH: aclaraciones), y (3) revisar que `plan-template.md`, `spec-template.md` y `tasks-template.md` sigan alineadas. Todo `plan.md` debe superar el *Constitution Check* antes de generar tareas.
 
-**Version**: 1.0.1 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01
+**Version**: 1.1.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01

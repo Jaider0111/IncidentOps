@@ -6,13 +6,18 @@ from typing import Literal, Optional
 
 SeverityLevel = Literal["P0", "P1", "P2", "P3"]
 IncidentStatus = Literal["OPEN", "IN_PROGRESS", "ESCALATION_REQUIRED", "RESOLVED"]
+VALID_STATUSES: tuple[IncidentStatus, ...] = ("OPEN", "IN_PROGRESS", "ESCALATION_REQUIRED", "RESOLVED")
+# Activos: lo que muestra el resumen del Hito 002.
 ACTIVE_STATUSES: tuple[IncidentStatus, ...] = ("OPEN", "IN_PROGRESS")
+# Abiertos: todo lo no resuelto; es el criterio de duplicados del Hito 003.
+OPEN_STATUSES: tuple[IncidentStatus, ...] = ("OPEN", "IN_PROGRESS", "ESCALATION_REQUIRED")
 RecommendedTeam = Literal[
     "Backend-Core",
     "Platform-SRE",
     "Data-DBA",
     "Security-IAM",
 ]
+TeamName = RecommendedTeam
 
 @dataclass(frozen=True)
 class SLARule:
@@ -36,6 +41,7 @@ class Incident:
     created_at: datetime
     resolved_at: Optional[datetime] = None
     duplicate_group_key: Optional[str] = None
+    recommended_team: Optional[TeamName] = None
 
 
 @dataclass(frozen=True)

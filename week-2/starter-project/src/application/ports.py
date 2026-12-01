@@ -22,8 +22,14 @@ class IncidentRepositoryPort(Protocol):
         """Devuelve el incidente con ese identificador o `None` si no existe."""
         ...
 
-    def find_open_duplicates(self, duplicate_group_key: str) -> List[Incident]:
-        """Devuelve los incidentes activos (OPEN/IN_PROGRESS) con la misma clave de duplicado."""
+    def find_open_duplicates(
+        self, duplicate_group_key: str, exclude_incident_id: Optional[str] = None
+    ) -> List[Incident]:
+        """Devuelve los incidentes abiertos con la misma clave de duplicado.
+
+        Abiertos = `OPEN_STATUSES` (`OPEN`, `IN_PROGRESS`, `ESCALATION_REQUIRED`); nunca `RESOLVED`.
+        Excluye `exclude_incident_id` y ordena por `created_at` y luego `incident_id`.
+        """
         ...
 
     def list_active_incidents(self, component_filter: Optional[str] = None) -> List[Incident]:

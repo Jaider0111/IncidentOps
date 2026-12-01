@@ -1,6 +1,6 @@
 # IncidentOps
 
-**IncidentOps** es un sistema backend en Python gestionado con [`uv`](https://docs.astral.sh/uv/) que administra reportes de incidentes de software, evalúa acuerdos de nivel de servicio (**SLA**) sobre SQLite y ejecuta reglas de **triaje y enrutamiento de tickets**.
+**IncidentOps** es un sistema backend en Python gestionado con [`uv`](https://docs.astral.sh/uv/) que administra reportes de incidentes de software, evalúa acuerdos de nivel de servicio (**SLA**) sobre SQLite o PostgreSQL y ejecuta reglas de **triaje y enrutamiento de tickets**.
 
 Este repositorio sirve como banco de pruebas práctico para *Ingeniería de Software Asistida por Inteligencia Artificial (ISIA)* bajo un enfoque **100% *AI for Software Engineering***.
 
@@ -15,6 +15,7 @@ Desde la Semana 2 el proyecto sigue **Spec-Driven Development** y **Arquitectura
 - [`.specify/memory/constitution.md`](.specify/memory/constitution.md): Constitución oficial.
 - [`specs/`](specs/): especificaciones de cada hito.
 - [`docs/practica-semana2.md`](docs/practica-semana2.md): bitácora de la práctica guiada de la Semana 2 (hecha con Claude Code).
+- [`SDD_LOG.md`](SDD_LOG.md): bitácora crítica del taller autónomo de la Semana 2 (hitos 003 y 004).
 - [`CLAUDE.md`](CLAUDE.md): punto de entrada para Claude Code (importa `AGENTS.md`).
 
 ## Instalación y verificación
@@ -25,6 +26,15 @@ uv run ruff check src/
 uv run pytest -v
 uv run python -m src.adapters.inbound.cli triage --incident-id INC-1001 --raw-text "HTTP 502 Bad Gateway en pasarela de pagos"
 uv run python -m src.adapters.inbound.cli summary
+uv run python -m src.adapters.inbound.cli health
+```
+
+## Contenedores (ADR-004)
+
+```bash
+docker compose config -q && echo "Compose OK"
+docker compose up --build        # api en http://localhost:8000 + db PostgreSQL 16
+curl http://localhost:8000/health
 ```
 
 ## Herramientas heredadas de la Semana 1

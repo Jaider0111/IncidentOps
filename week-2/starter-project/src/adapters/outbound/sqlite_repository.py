@@ -6,6 +6,7 @@ Conserva la persistencia optimizada de la Semana 1 (`docs/adr/001-optimizacion-c
 2. Sin consultas N+1: la política de SLA se resuelve con un `INNER JOIN sla_policies`
    en la misma sentencia (descarta severidades sin política).
 3. Usa el índice compuesto `idx_incidents_component_status (component, status)`.
+4. Detecta duplicados abiertos con `idx_incidents_dup_key (duplicate_group_key, status)` (Hito 003).
 
 También expone el benchmark heredado:
 `uv run python -m src.adapters.outbound.sqlite_repository --records 10000`.
@@ -17,12 +18,12 @@ import sqlite3
 import time
 from typing import List, Optional
 
-from src.domain.models import ACTIVE_STATUSES, Incident, SeverityLevel
+from src.domain.models import ACTIVE_STATUSES, OPEN_STATUSES, Incident, SeverityLevel
 from src.domain.sla_calculator import SLA_POLICY_TABLE
 
 _SELECT_COLUMNS = """
     i.incident_id, i.title, i.component, i.severity, i.status,
-    i.created_at, i.resolved_at, i.duplicate_group_key
+    i.created_at, i.resolved_at, i.duplicate_group_key, i.recommended_team
 """
 
 
@@ -56,14 +57,25 @@ class SQLiteIncidentRepository:
                 status TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 resolved_at TEXT,
-                duplicate_group_key TEXT
+                duplicate_group_key TEXT,
+                recommended_team TEXT
             )
             """
         )
+        # Migración ligera: bases creadas en el Hito 002 no tienen `recommended_team`.
+        columns = {row["name"] for row in cursor.execute("PRAGMA table_info(incidents)")}
+        if "recommended_team" not in columns:
+            cursor.execute("ALTER TABLE incidents ADD COLUMN recommended_team TEXT")
         cursor.execute(
             """
             CREATE INDEX IF NOT EXISTS idx_incidents_component_status
             ON incidents (component, status)
+            """
+        )
+        cursor.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_incidents_dup_key
+            ON incidents (duplicate_group_key, status)
             """
         )
         for rule in SLA_POLICY_TABLE.values():
@@ -89,6 +101,7 @@ class SQLiteIncidentRepository:
                 datetime.fromisoformat(row["resolved_at"]) if row["resolved_at"] else None
             ),
             duplicate_group_key=row["duplicate_group_key"],
+            recommended_team=row["recommended_team"],
         )
 
     # --- IncidentRepositoryPort -------------------------------------------------
@@ -98,8 +111,8 @@ class SQLiteIncidentRepository:
             """
             INSERT OR REPLACE INTO incidents
             (incident_id, title, component, severity, status, created_at, resolved_at,
-             duplicate_group_key)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             duplicate_group_key, recommended_team)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 incident.incident_id,
@@ -110,6 +123,7 @@ class SQLiteIncidentRepository:
                 incident.created_at.isoformat(),
                 incident.resolved_at.isoformat() if incident.resolved_at else None,
                 incident.duplicate_group_key,
+                incident.recommended_team,
             ),
         )
         self.conn.commit()
@@ -121,17 +135,20 @@ class SQLiteIncidentRepository:
         ).fetchone()
         return self._to_incident(row) if row else None
 
-    def find_open_duplicates(self, duplicate_group_key: str) -> List[Incident]:
-        placeholders = ", ".join("?" for _ in ACTIVE_STATUSES)
+    def find_open_duplicates(
+        self, duplicate_group_key: str, exclude_incident_id: Optional[str] = None
+    ) -> List[Incident]:
+        placeholders = ", ".join("?" for _ in OPEN_STATUSES)
         rows = self.conn.execute(
             f"""
             SELECT {_SELECT_COLUMNS}
             FROM incidents i
             WHERE i.duplicate_group_key = ?
               AND i.status IN ({placeholders})
+              AND i.incident_id <> ?
             ORDER BY i.created_at, i.incident_id
             """,
-            (duplicate_group_key, *ACTIVE_STATUSES),
+            (duplicate_group_key, *OPEN_STATUSES, exclude_incident_id or ""),
         ).fetchall()
         return [self._to_incident(row) for row in rows]
 

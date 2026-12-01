@@ -7,9 +7,11 @@ Reglas (ver `docs/adr/002-calculo-sla-horario-habil.md`):
   minutos fuera de la ventana no descuentan SLA.
 - Un incidente no resuelto requiere escalamiento cuando alcanza el 75% de su SLA
   (`escalation_threshold_ratio`) o cuando ya lo incumplió.
+- Todas las marcas de tiempo se comparan en hora local de Operaciones (`normalize_timestamp`):
+  las naive ya están en esa hora y las aware se convierten a `OPERATIONS_TZ` (UTC−05:00).
 """
 
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from typing import Dict, List, Tuple
 
 from src.domain.models import Incident, SLAEvaluation, SLARule, SeverityLevel
@@ -27,6 +29,22 @@ def get_sla_rule_for_severity(severity: SeverityLevel) -> SLARule:
     if severity not in SLA_POLICY_TABLE:
         raise ValueError(f"Severidad no válida: {severity}")
     return SLA_POLICY_TABLE[severity]
+
+
+# Hora local de Operaciones (Colombia, sin horario de verano). Offset fijo para no depender de tzdata.
+OPERATIONS_TZ = timezone(timedelta(hours=-5))
+
+
+def normalize_timestamp(value: datetime) -> datetime:
+    """Devuelve `value` como fecha naive en hora local de Operaciones.
+
+    - naive: se asume que ya está en hora local y se devuelve igual.
+    - aware: se convierte a `OPERATIONS_TZ` y se descarta la zona.
+    Así se pueden comparar y restar fechas de ambos tipos sin `TypeError`.
+    """
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value
+    return value.astimezone(OPERATIONS_TZ).replace(tzinfo=None)
 
 
 BUSINESS_DAY_START = time(8, 0)
@@ -70,15 +88,16 @@ def evaluate_sla_status(incident: Incident, reference_time: datetime) -> SLAEval
         SLAEvaluation con los minutos transcurridos, restantes y banderas de estado.
     """
     rule = get_sla_rule_for_severity(incident.severity)
-    end_time = incident.resolved_at or reference_time
+    created_at = normalize_timestamp(incident.created_at)
+    end_time = normalize_timestamp(incident.resolved_at or reference_time)
 
-    if end_time < incident.created_at:
+    if end_time < created_at:
         raise ValueError("El tiempo de referencia no puede ser anterior a la creación.")
 
     if rule.operates_24x7:
-        elapsed_minutes = _calendar_minutes(incident.created_at, end_time)
+        elapsed_minutes = _calendar_minutes(created_at, end_time)
     else:
-        elapsed_minutes = _business_minutes(incident.created_at, end_time)
+        elapsed_minutes = _business_minutes(created_at, end_time)
 
     remaining_minutes = rule.max_resolution_minutes - elapsed_minutes
     is_breached = elapsed_minutes > rule.max_resolution_minutes

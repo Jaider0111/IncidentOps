@@ -1,0 +1,23 @@
+# Solo entran a la imagen pyproject.toml, uv.lock, src/ y data/ (ver Dockerfile).
+.git
+.gitignore
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+*.db
+*.sqlite3
+.env
+.env.*
+.claude
+.opencode
+.specify
+docs
+specs
+tests
+CONTEXT_LOG*.md
+SDD_LOG.md
+Dockerfile
+docker-compose.yml
+.dockerignore
