@@ -1,0 +1,60 @@
+# AGENTS.md — Manual operativo de IncidentOps
+
+Guía para agentes de código (Claude Code, vía `CLAUDE.md`) que trabajan en este repositorio. Describe **cómo operar** el código actual; los principios innegociables están en `.specify/memory/constitution.md` (oficial) y `docs/constitution.md`, y la visión de producto en `docs/ROADMAP.md`.
+
+## Estructura actual (Arquitectura Hexagonal, ADR-003)
+
+```text
+src/
+├── domain/                 # Núcleo puro (solo stdlib): models.py, triage_rules.py, sla_calculator.py
+├── application/            # ports.py (IncidentRepositoryPort) y services.py (IncidentService, ValidationError)
+├── adapters/
+│   ├── inbound/            # api/ (FastAPI: app.py, schemas.py) y cli.py (Typer)
+│   └── outbound/           # sqlite_repository.py, postgres_repository.py (psycopg) y factory.py (DATABASE_URL)
+└── context_audit.py        # Herramienta de la Semana 1 (auditoría de tokens)
+tests/                      # Pruebas de aceptación BDD (test_spec_<NNN>_*.py)
+specs/                      # 001-triage-endpoint-manual.md (SDD manual), 002-*/ a 004-*/ (Spec Kit)
+docs/                       # ROADMAP.md, constitution.md, adr/ (MADR: 000-template.md, 001–004), speckit-analyze-*.md
+data/sample_incidents.json  # 10 reportes de ejemplo para el motor de triaje
+.specify/                   # Spec Kit (plantillas, scripts, memory/constitution.md)
+.claude/skills/              # speckit-* (Spec Kit), hexagonal-architecture, bdd-acceptance y adr-writer
+Dockerfile · .dockerignore · docker-compose.yml   # runtime api + db (ADR-004)
+SDD_LOG.md                  # Bitácora crítica del taller autónomo de la Semana 2
+evals/                      # Semana 4 (MLflow 3): seed_corpus.py, datasets/dedup_golden.json, scorers/, run_dedup_eval.py, inspect_eval.py
+```
+
+## Comandos
+
+```bash
+uv sync                                                    # instalar dependencias
+uv run ruff check src/                                     # fronteras hexagonales (TID251/TID252)
+uv run pytest -v                                           # pruebas de aceptación BDD
+uv run python -m src.domain.triage_rules                   # auditoría del triaje sobre data/sample_incidents.json
+uv run python -m src.domain.sla_calculator                 # casos borde de SLA
+uv run python -m src.adapters.outbound.sqlite_repository --records 10000   # benchmark SQLite (ADR-001)
+uv run python -m src.adapters.inbound.cli triage --incident-id INC-1001 --raw-text "HTTP 502 Bad Gateway en pasarela de pagos"
+uv run python -m src.adapters.inbound.cli summary [--component payments-gateway] [--reference-time 2026-11-05T12:00:00]
+uv run python -m src.adapters.inbound.cli create --title "Pasarela caída" --raw-text "HTTP 502 Bad Gateway en pasarela de pagos" [--incident-id INC-3001] [--created-at ISO] [--status OPEN]
+uv run python -m src.adapters.inbound.cli sla --incident-id INC-3001 [--reference-time 2026-11-09T09:00:00]
+uv run python -m src.adapters.inbound.cli health
+uv run uvicorn src.adapters.inbound.api.app:create_app --factory --reload   # API REST
+docker compose config -q && docker compose up --build                        # api + db (PostgreSQL 16)
+docker compose --profile eval up -d db-eval mlflow                           # Semana 4: db-eval :5433 + MLflow UI :5000
+uv run --env-file .env python -m evals.seed_corpus                           # siembra 8 incidentes canónicos en db-eval
+uv run --env-file .env python -m evals.run_dedup_eval [--skip-judge]         # baseline heurístico vs. agente LangGraph
+uv run --env-file .env python -m evals.inspect_eval [--output evals/dedup_report.md]
+uv run ruff check src/ evals/ tests/
+```
+
+`DATABASE_URL` elige el almacenamiento (ADR-004): sin variable o `sqlite:///:memory:` (por defecto), `sqlite:///incidentops.db`, o `postgresql://usuario:clave@host:5432/base`. Para encadenar `create` y `sla` en la CLI usa una base en archivo. La prueba de contrato contra PostgreSQL real corre solo con `TEST_POSTGRES_URL` definida.
+
+## Reglas de trabajo del agente
+
+1. Empieza en **modo Plan** (solo lectura; en Claude Code, `Shift+Tab`): lee la Constitución, la spec y el código; pregunta lo ambiguo. Edita solo con un plan aprobado.
+2. Nuevas funcionalidades: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`.
+3. Usa la skill `hexagonal-architecture` al tocar `src/` y `bdd-acceptance` al escribir specs o pruebas.
+4. Dependencias solo con `uv add` / `uv add --dev`, y solo si una spec o plan aprobado las justifica.
+5. Nombres de componentes y claves de duplicado en kebab-case (`payments-gateway:http-502-outage`).
+6. No des una tarea por terminada sin `uv run ruff check src/ evals/ tests/` y `uv run pytest -v` en verde.
+7. Las decisiones estructurales van en un ADR nuevo (skill `adr-writer`, plantilla `docs/adr/000-template.md`) y luego `/speckit-constitution`, antes de especificar el hito; no reescribas ADRs aceptados.
+8. Las evaluaciones viven en `evals/` y nunca en `src/` (Ruff prohíbe `mlflow` en dominio, aplicación y adaptadores primarios); solo escriben en `EVAL_DATABASE_URL` (base `*_eval`), nunca en `DATABASE_URL`.

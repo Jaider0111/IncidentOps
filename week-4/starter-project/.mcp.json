@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "incidentops": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "python", "-m", "src.adapters.inbound.mcp_server"],
+      "env": {
+        "DATABASE_URL": "${DATABASE_URL}",
+        "GEMINI_API_KEY": "${GEMINI_API_KEY}",
+        "GEMINI_MODEL": "${GEMINI_MODEL}",
+        "GEMINI_EMBEDDING_MODEL": "${GEMINI_EMBEDDING_MODEL}"
+      }
+    }
+  }
+}
