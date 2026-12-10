@@ -87,5 +87,5 @@ Puntos de partida para tu reflexión (ajústalos con tu experiencia en clase):
 - `/speckit-implement`: todas las tareas (T001–T024) están en `[x]`.
 - ⚠ **Desviación del flujo**: el código del Hito 002 se implementó antes de `/speckit-analyze` (hallazgo F1). El orden correcto según la Constitución es analyze → implement.
 
-## Pendiente para el Taller Autónomo (no hecho aquí)
+## Alcance del Taller Autónomo (completado: ver SDD_LOG.md)
 H003 con Spec Kit, la skill `adr-writer`, el ADR-004 (motor de BD y contenedores) y la enmienda de la Constitución.

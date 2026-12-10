@@ -35,7 +35,9 @@ Corrida oficial (2026-12-10 11:40, clave nueva, juez `gemini-3.5-flash`), export
 | --- | ---: | ---: |
 | `duplicate_decision_exact/mean` | 0.375 | 0.750 |
 | `short_circuit_strategy/mean` | 0.000 | 0.500 |
-| `dedup_rationale_groundedness/mean` | 0.000 | 0.429 (3 *yes* / 4 *no*; 1 sin veredicto por *timeout*) |
+| `dedup_rationale_groundedness/mean` | 0.000 | 0.500 (4 *yes* / 4 *no*)* |
+
+\* INC-1006 quedó sin veredicto por *timeout* y se re-juzgó después con `evals/rejudge_missing.py` y `gemini-3.8-flash`.
 
 Corridas anteriores del mismo día (misma configuración) dieron al agente 0.750–0.875 de exactitud y 0.500–0.750 en estrategia: **el sistema no es determinista** y una sola corrida no basta para concluir.
 
@@ -43,7 +45,7 @@ Detalle por caso de la corrida oficial:
 
 | Caso | Baseline | Agente | Juez (agente) | Observación |
 | --- | --- | --- | --- | --- |
-| INC-1006 (léxico) | ✅ INC-1001 | ✅ INC-1001 | — (*timeout*) | Similitud 0.91. |
+| INC-1006 (léxico) | ✅ INC-1001 | ✅ INC-1001 | yes* | Similitud 0.91. |
 | INC-3101 (léxico) | ✅ INC-1001 | ✅ INC-1001 | yes | Similitud 0.96. |
 | INC-1008 (parafraseado) | ✅ INC-1003 | ✅ pero por `heuristic_fallback` | no | Acierto "de rebote": el LLM falló y la clave de reglas coincidió. |
 | INC-3202 (parafraseado) | ❌ INC-1003 | ✅ INC-1001 | **no** | Decisión correcta, pero el rationale (en inglés) afirma "HTTP 502", que el reporte no menciona: el juez detectó una **alucinación** que los scorers deterministas no ven. |
@@ -62,7 +64,7 @@ Hallazgos:
 
 2. **¿Qué aporta `short_circuit_strategy`?** Mide la ruta, no solo la respuesta. Con la exactitud sola, INC-1008 cuenta como acierto aunque lo resolvió el fallback y no el agente, e INC-4102 cuenta como acierto aunque pagó una llamada al LLM que debía evitarse. Esta métrica revela dos regresiones invisibles para `is_duplicate`: **costo** (el cortocircuito nunca se activa porque `min_similarity=0.50` es demasiado bajo para `gemini-embedding-001`; textos no relacionados puntúan 0.53–0.69, por lo que conviene calibrarlo cerca de 0.70 mediante un ADR) y **degradación silenciosa** (3 de 8 casos cayeron al fallback sin que el servicio lo reportara).
 
-3. **¿Confío ciegamente en `dedup_rationale_groundedness`?** No. Acertó en lo importante: marcó *no* la justificación de INC-3202, que tenía la decisión correcta pero inventaba un "HTTP 502" ausente del reporte, algo que ningún scorer determinista detecta, y rechazó los rationales genéricos del fallback. Pero mide la justificación y no la decisión: penalizó en bloque al baseline por "Misma clave de duplicado." incluso en sus aciertos, y en INC-1006 no emitió veredicto (*timeout*). Además, juez (`gemini-3.5-flash`) y agente (`gemini-3.5-flash-lite`) son de la misma familia, así que el sesgo de auto-preferencia no está descartado; `gemini-2.5-flash`, el juez sugerido, ya no está disponible para cuentas nuevas. Sus veredictos deben calibrarse contra una revisión humana antes de usarlos como criterio de aceptación.
+3. **¿Confío ciegamente en `dedup_rationale_groundedness`?** No. Acertó en lo importante: marcó *no* la justificación de INC-3202, que tenía la decisión correcta pero inventaba un "HTTP 502" ausente del reporte, algo que ningún scorer determinista detecta, y rechazó los rationales genéricos del fallback. Pero mide la justificación y no la decisión: penalizó en bloque al baseline por "Misma clave de duplicado." incluso en sus aciertos, y en INC-1006 no emitió veredicto a la primera (*timeout*; se re-juzgó después). Además, juez (`gemini-3.5-flash`) y agente (`gemini-3.5-flash-lite`) son de la misma familia, así que el sesgo de auto-preferencia no está descartado; `gemini-2.5-flash`, el juez sugerido, ya no está disponible para cuentas nuevas. Sus veredictos deben calibrarse contra una revisión humana antes de usarlos como criterio de aceptación.
 
 4. **Puente al trabajo autónomo.** El mismo patrón (golden dataset + scorers deterministas + juez con rúbrica, calibrado contra juicio humano) se aplicará a `LangGraphTriageAgent` frente a `RuleBasedTriageClassifier`, precedido por ADR-006 y la tubería de Spec Kit. Dado que el sistema no es determinista (la exactitud del agente varió entre 0.750 y 0.875 en corridas idénticas), conviene repetir cada evaluación varias veces y comparar rangos, no una sola cifra.
 

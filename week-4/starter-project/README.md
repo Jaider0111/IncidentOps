@@ -17,6 +17,7 @@ Desde la Semana 2 el proyecto sigue **Spec-Driven Development** y **Arquitectura
 - [`docs/practica-semana2.md`](docs/practica-semana2.md): bitácora de la práctica guiada de la Semana 2 (hecha con Claude Code).
 - [`SDD_LOG.md`](SDD_LOG.md): bitácora crítica del taller autónomo de la Semana 2 (hitos 003 y 004).
 - [`TRIAGE_AGENT_LOG.md`](TRIAGE_AGENT_LOG.md): bitácora de la Semana 3 (MCP, pgvector y agentes LangGraph).
+- [`EVALS_LOG.md`](EVALS_LOG.md): bitácora del taller autónomo de la Semana 4 (evals de triaje y calibración humano-vs-juez, ADR-006, spec 006).
 - [`docs/practica-semana4.md`](docs/practica-semana4.md): bitácora de la práctica guiada de la Semana 4 (evals con MLflow 3).
 - [`CLAUDE.md`](CLAUDE.md): punto de entrada para Claude Code (importa `AGENTS.md`).
 
@@ -45,6 +46,7 @@ curl http://localhost:8000/health
 docker compose --profile eval up -d db-eval mlflow     # db-eval en :5433 y MLflow UI en http://localhost:5000
 uv run --env-file .env python -m evals.seed_corpus
 uv run --env-file .env python -m evals.run_dedup_eval  # --skip-judge para solo scorers deterministas
+uv run --env-file .env python -m evals.run_triage_eval   # Hito 006: reglas vs. agente de triaje
 uv run --env-file .env python -m evals.inspect_eval --output evals/dedup_report.md
 ```
 

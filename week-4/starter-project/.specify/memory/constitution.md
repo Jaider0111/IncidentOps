@@ -1,4 +1,16 @@
 <!--
+Sync Impact Report (1.2.0 → 1.3.0, MINOR) — /speckit-constitution, 2026-12-10
+- Motivo: ADR-006 (Aceptado) adopta MLflow 3 autohospedado como plataforma de evaluación de agentes.
+- Principios añadidos: VI. Evaluación de agentes aislada y auditada.
+- Principios modificados: ninguno (II solo gana la mención de `mlflow` en la lista prohibida por Ruff).
+- Secciones modificadas: "Stack tecnológico" (mlflow, perfil `eval` de Compose); "Flujo de trabajo y
+  puertas de calidad" (Ruff también sobre `evals/` y `tests/`).
+- Plantillas revisadas: plan-template.md ✅ (Constitution Check genérico) · spec-template.md ✅ ·
+  tasks-template.md ✅ · constitution-template.md ✅
+- Archivos de apoyo actualizados: docs/constitution.md ✅ · AGENTS.md ✅ (regla 8)
+- Pendientes: ninguno
+-->
+<!--
 Sync Impact Report (1.1.0 → 1.2.0, MINOR): Principio I ampliado por ADR-005 (triaje agéntico tras TriageClassifierPort con fallback determinista); MCP agregado como tercer adaptador primario. Plantillas revisadas: sin cambios.
 -->
 <!--
@@ -45,6 +57,7 @@ Las reglas de negocio viven una sola vez en `src/domain/` (`models.py`, `triage_
 - `src/application/`: `ports.py` (puertos secundarios con `typing.Protocol`, p. ej. `IncidentRepositoryPort`) y `services.py` (`IncidentService`). Solo stdlib y `src.domain`.
 - `src/adapters/inbound/`: FastAPI y Typer; obtienen el repositorio con `src.adapters.outbound.factory` y **no** importan drivers de BD, repositorios concretos ni reglas del dominio directamente.
 - `src/adapters/outbound/`: implementaciones de los puertos, seleccionadas por `DATABASE_URL` (por defecto `sqlite:///:memory:`).
+- `mlflow` y cualquier librería de evaluación también están prohibidas en `src/domain/`, `src/application/` y `src/adapters/inbound/` (ADR-006).
 - Las fronteras se verifican estáticamente con Ruff (`TID251` banned-api y `TID252` ban-relative-imports = "parents") mediante `ruff.toml` jerárquicos en `src/domain/`, `src/application/` y `src/adapters/inbound/`. `uv run ruff check src/` debe pasar sin errores.
 
 *Razón*: el roadmap anticipa REST, CLI, MCP y un motor relacional dedicado; solo así se agregan adaptadores sin tocar el núcleo.
@@ -67,18 +80,27 @@ Dos motores aprobados, ambos **sin ORM** y detrás de `IncidentRepositoryPort` (
 
 Cada hito parte de un `spec.md` en lenguaje ubicuo de negocio con escenarios `Given / When / Then` (sin nombres de clases ni tablas). Cada escenario se mapea 1:1 a una prueba `test_bdd_*` en `tests/` usando `TestClient` y `CliRunner` sobre almacenamiento aislado. `uv run pytest -v` debe terminar al 100 % en `PASSED`.
 
+### VI. Evaluación de agentes aislada y auditada (ADR-006)
+
+- Todo código de evaluación vive en `evals/`, fuera del núcleo de negocio. `mlflow` está prohibido por Ruff (`TID251`) en `src/domain/`, `src/application/` y `src/adapters/inbound/`; `evals/` consume los adaptadores de salida existentes sin modificar `src/`.
+- Las evaluaciones corren contra contenedores dedicados del perfil `eval` de Docker Compose (`db-eval` con base `*_eval` y `mlflow`) y **nunca** leen ni escriben la base operativa (`DATABASE_URL`); la URL de evaluación se valida antes de truncar o sembrar.
+- Toda evaluación de un agente combina **scorers deterministas** sobre el contrato estructurado (literales del dominio, decisión, estrategia) con un **LLM-as-a-Judge** parametrizado por `GEMINI_JUDGE_MODEL` (distinto de `GEMINI_MODEL`, con razonamiento antes del veredicto) sobre la justificación.
+- Cada suite tiene pruebas unitarias 100 % offline en `tests/` (sin LLM, Docker ni servidor MLflow) y su juez se audita periódicamente contra veredictos humanos (matriz de confusión y acuerdo) antes de usar sus métricas como criterio de aceptación.
+
+*Razón*: los agentes son no deterministas; sin métricas comparables no se puede demostrar que superan al baseline ni detectar regresiones, y sin aislamiento la evaluación pondría en riesgo los datos operativos y la pureza del núcleo.
+
 ## Stack tecnológico
 
-Python ≥ 3.10 gestionado con `uv` (`uv add`, `uv run`); FastAPI + Pydantic v2 (solo en el adaptador REST); Typer; SQLite3 estándar y PostgreSQL 16 vía `psycopg[binary]` (solo en `src/adapters/outbound/`); Docker Compose para el runtime (`api` + `db`); `pytest` + `httpx`; Ruff para análisis estático. No se agregan dependencias sin que una especificación o plan aprobado las justifique.
+Python ≥ 3.10 gestionado con `uv` (`uv add`, `uv run`); FastAPI + Pydantic v2 (solo en el adaptador REST); Typer; SQLite3 estándar y PostgreSQL 16 vía `psycopg[binary]` (solo en `src/adapters/outbound/`); Docker Compose para el runtime (`api` + `db`) y el perfil `eval` (`db-eval` + `mlflow`); MLflow 3 (solo en `evals/`) para evaluación; `pytest` + `httpx`; Ruff para análisis estático. No se agregan dependencias sin que una especificación o plan aprobado las justifique.
 
 ## Flujo de trabajo y puertas de calidad
 
 1. `docs/ROADMAP.md` → `/speckit-specify` (`spec.md`, qué y por qué) → `/speckit-clarify` → `/speckit-plan` (`plan.md`, cómo) → `/speckit-tasks` (`tasks.md`) → `/speckit-analyze` → `/speckit-implement`.
-2. Puertas antes de cerrar un hito: `uv run ruff check src/`, `uv run pytest -v` y prueba manual del CLI.
+2. Puertas antes de cerrar un hito: `uv run ruff check src/ evals/ tests/`, `uv run pytest -v` y prueba manual del CLI.
 3. Las decisiones estructurales se registran como ADR en `docs/adr/` (append-only; un ADR nuevo reemplaza al anterior, nunca se reescribe).
 
 ## Governance
 
 Esta Constitución prevalece sobre cualquier otra práctica del repositorio. `AGENTS.md` (importado por `CLAUDE.md`) describe cómo operar el repositorio y no puede contradecirla. Toda enmienda requiere: (1) un ADR cuando cambie una decisión estructural, (2) actualizar este archivo con su Sync Impact Report y versión semántica (MAJOR: se elimina o redefine un principio; MINOR: se agrega un principio o sección; PATCH: aclaraciones), y (3) revisar que `plan-template.md`, `spec-template.md` y `tasks-template.md` sigan alineadas. Todo `plan.md` debe superar el *Constitution Check* antes de generar tareas.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01
+**Version**: 1.3.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-10

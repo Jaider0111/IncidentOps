@@ -38,8 +38,19 @@ def _cell(value: Any) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+# Campos de la salida que se muestran en su propia línea (o se omiten) en lugar del resumen clave=valor.
+_LONG_OUTPUT_FIELDS = ("incident_id", "rationale", "candidates")
+
+
+def _pairs(data: Dict[str, Any], skip: tuple) -> str:
+    return " · ".join(f"{k}=`{_cell(v)}`" for k, v in data.items() if k not in skip)
+
+
 def render_experiment_markdown(experiment_name: str, runs: List[Dict[str, Any]]) -> str:
     """Formatea el reporte (función pura, probada offline).
+
+    Sirve para cualquier experimento (duplicados o triaje): la salida y las expectativas se muestran
+    como pares clave-valor.
 
     `runs`: `[{"run_name", "run_id", "metrics": {...}, "params": {...}, "cases": [case, ...]}]`,
     con `case = {"inputs", "outputs", "expectations", "feedbacks": [{"name", "value", "rationale"}]}`.
@@ -71,15 +82,13 @@ def render_experiment_markdown(experiment_name: str, runs: List[Dict[str, Any]])
         for case in cases:
             inputs, outputs = case.get("inputs", {}), case.get("outputs", {})
             expectations = case.get("expectations", {})
+            title = f" — {inputs['title']}" if inputs.get("title") else ""
             lines += [
-                f"### {inputs.get('incident_id', '¿?')} — {inputs.get('title', '')}", "",
+                f"### {inputs.get('incident_id', '¿?')}{title}", "",
                 f"- Entrada: {_cell(inputs.get('raw_text', ''))}",
-                f"- Salida: is_duplicate=`{outputs.get('is_duplicate')}` · duplicate_of="
-                f"`{_cell(outputs.get('duplicate_of', []))}` · strategy=`{outputs.get('strategy')}`",
+                f"- Salida: {_pairs(outputs, _LONG_OUTPUT_FIELDS)}",
                 f"- Rationale del sistema: {_cell(outputs.get('rationale', ''))}",
-                f"- Esperado: is_duplicate=`{expectations.get('is_duplicate')}` · duplicate_of="
-                f"`{_cell(expectations.get('duplicate_of', []))}` · strategy="
-                f"`{expectations.get('expected_agent_strategy')}`",
+                f"- Esperado: {_pairs(expectations, ('notes',))}",
             ]
             if outputs.get("candidates"):
                 lines.append(f"- Candidatos pgvector: `{_cell(outputs['candidates'])}`")
@@ -96,6 +105,8 @@ def _trace_case(trace: Any) -> Optional[Dict[str, Any]]:
 
     feedbacks, expectations = [], {}
     for assessment in trace.info.assessments or []:
+        if getattr(assessment, "valid", True) is False:
+            continue  # reemplazado con override_feedback (p. ej. por evals.rejudge_missing)
         if isinstance(assessment, Feedback):
             feedbacks.append({"name": assessment.name, "value": assessment.value,
                               "rationale": assessment.rationale})

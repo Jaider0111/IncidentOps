@@ -48,7 +48,7 @@ Ejecutado en Claude Code el 2026-12-01 sobre `specs/003-incident-lifecycle-sla/`
 
 - **E1/E2**: nueva tarea T017 y pruebas de bordes (ID autogenerado y reloj inyectado, fecha con zona horaria, estado inválido en web y terminal).
 - **I1**: *Assumptions* de la spec 003 deja explícito que el resumen de H002 mantiene su contrato.
-- **T1**: queda pendiente para la enmienda de la Constitución del Reto 2 (se incluyó allí).
+- **T1**: resuelto en la enmienda de la Constitución del Reto 2.
 - **U1**: caso borde agregado a la spec.
 
 Al repetir el análisis: 0 CRITICAL, 0 HIGH, 0 MEDIUM, cobertura 100 %.

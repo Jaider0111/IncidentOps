@@ -36,3 +36,10 @@ Las reglas de negocio existen **una sola vez**, en `src/domain/`, y ninguna capa
 - Cada hito se especifica en BDD (`Given / When / Then`) en lenguaje de negocio, y cada escenario tiene su prueba de aceptación automatizada con `pytest`.
 - Puertas de calidad obligatorias antes de dar un hito por terminado: `uv run ruff check src/` (fronteras hexagonales) y `uv run pytest -v` al 100 %.
 - Una decisión estructural nueva se registra como ADR (formato MADR, `docs/adr/000-template.md`); los ADR aceptados son append-only.
+
+## IV. Evaluación de agentes aislada y auditada (ADR-006)
+
+- El código de evaluación vive en `evals/`; `mlflow` está prohibido por Ruff en dominio, aplicación y adaptadores primarios.
+- Las evaluaciones usan solo los contenedores del perfil `eval` (`db-eval`, `mlflow`) y nunca la base operativa.
+- Cada evaluación combina scorers deterministas con un LLM-as-a-Judge configurable (`GEMINI_JUDGE_MODEL`), tiene pruebas 100 % offline y se calibra periódicamente contra veredictos humanos.
+

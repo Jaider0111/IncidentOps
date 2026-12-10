@@ -13,14 +13,15 @@ src/
 │   └── outbound/           # sqlite_repository.py, postgres_repository.py (psycopg) y factory.py (DATABASE_URL)
 └── context_audit.py        # Herramienta de la Semana 1 (auditoría de tokens)
 tests/                      # Pruebas de aceptación BDD (test_spec_<NNN>_*.py)
-specs/                      # 001-triage-endpoint-manual.md (SDD manual), 002-*/ a 004-*/ (Spec Kit)
+specs/                      # 001-triage-endpoint-manual.md (SDD manual), 002-*/ a 006-*/ (Spec Kit)
 docs/                       # ROADMAP.md, constitution.md, adr/ (MADR: 000-template.md, 001–004), speckit-analyze-*.md
 data/sample_incidents.json  # 10 reportes de ejemplo para el motor de triaje
 .specify/                   # Spec Kit (plantillas, scripts, memory/constitution.md)
 .claude/skills/              # speckit-* (Spec Kit), hexagonal-architecture, bdd-acceptance y adr-writer
 Dockerfile · .dockerignore · docker-compose.yml   # runtime api + db (ADR-004)
 SDD_LOG.md                  # Bitácora crítica del taller autónomo de la Semana 2
-evals/                      # Semana 4 (MLflow 3): seed_corpus.py, datasets/dedup_golden.json, scorers/, run_dedup_eval.py, inspect_eval.py
+evals/                      # Semana 4 (MLflow 3, ADR-006): seed_corpus.py, datasets/{dedup,triage}_golden.json, scorers/, run_dedup_eval.py, run_triage_eval.py, inspect_eval.py, rejudge_missing.py
+EVALS_LOG.md                # Bitácora del taller autónomo de la Semana 4 (evals y calibración humano-vs-juez)
 ```
 
 ## Comandos
@@ -42,7 +43,9 @@ docker compose config -q && docker compose up --build                        # a
 docker compose --profile eval up -d db-eval mlflow                           # Semana 4: db-eval :5433 + MLflow UI :5000
 uv run --env-file .env python -m evals.seed_corpus                           # siembra 8 incidentes canónicos en db-eval
 uv run --env-file .env python -m evals.run_dedup_eval [--skip-judge]         # baseline heurístico vs. agente LangGraph
-uv run --env-file .env python -m evals.inspect_eval [--output evals/dedup_report.md]
+uv run --env-file .env python -m evals.run_triage_eval [--skip-judge] [--only triage_langgraph_agent]
+uv run --env-file .env python -m evals.rejudge_missing --experiment <exp> --judge-model <modelo>   # re-juzga solo casos sin veredicto
+uv run --env-file .env python -m evals.inspect_eval [--experiment incidentops-triage-evals] [--output evals/triage_report.md]
 uv run ruff check src/ evals/ tests/
 ```
 
