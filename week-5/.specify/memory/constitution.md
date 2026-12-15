@@ -1,4 +1,17 @@
 <!--
+Sync Impact Report (1.3.0 → 1.4.0, MINOR) — /speckit-constitution, 2026-12-15
+- Motivo: ADR-007 (Aceptado) fija la estrategia de seguridad y guardrails en adaptadores.
+- Principios añadidos: VII. Seguridad en las fronteras con dominio puro.
+- Principios modificados: II (las trazas opt-in de `src/adapters/outbound/observability.py` son la única
+  excepción a "sin mlflow en src/"; el dominio tampoco conoce prompts ni guardrails).
+- Secciones modificadas: "Flujo de trabajo y puertas de calidad" (Quality Gate de CI: cobertura ≥ 80 %
+  sobre dominio y aplicación y `ruff check --select S src/`); "Stack tecnológico" (pytest-cov).
+- Plantillas revisadas: plan-template.md ✅ (Constitution Check genérico) · spec-template.md ✅ ·
+  tasks-template.md ✅ · constitution-template.md ✅
+- Archivos de apoyo actualizados: docs/constitution.md ✅ · AGENTS.md ✅ (reglas 6, 8 y 9)
+- Pendientes: ninguno
+-->
+<!--
 Sync Impact Report (1.2.0 → 1.3.0, MINOR) — /speckit-constitution, 2026-12-10
 - Motivo: ADR-006 (Aceptado) adopta MLflow 3 autohospedado como plataforma de evaluación de agentes.
 - Principios añadidos: VI. Evaluación de agentes aislada y auditada.
@@ -57,7 +70,8 @@ Las reglas de negocio viven una sola vez en `src/domain/` (`models.py`, `triage_
 - `src/application/`: `ports.py` (puertos secundarios con `typing.Protocol`, p. ej. `IncidentRepositoryPort`) y `services.py` (`IncidentService`). Solo stdlib y `src.domain`.
 - `src/adapters/inbound/`: FastAPI y Typer; obtienen el repositorio con `src.adapters.outbound.factory` y **no** importan drivers de BD, repositorios concretos ni reglas del dominio directamente.
 - `src/adapters/outbound/`: implementaciones de los puertos, seleccionadas por `DATABASE_URL` (por defecto `sqlite:///:memory:`).
-- `mlflow` y cualquier librería de evaluación también están prohibidas en `src/domain/`, `src/application/` y `src/adapters/inbound/` (ADR-006).
+- `mlflow` y cualquier librería de evaluación también están prohibidas en `src/domain/`, `src/application/` y `src/adapters/inbound/` (ADR-006). La única presencia de `mlflow` en `src/` es la trazabilidad opt-in de `src/adapters/outbound/observability.py` (ADR-007), apagada por defecto e importada solo si `MLFLOW_TRACING_ENABLED=true`.
+- El dominio no conoce prompts, etiquetas de delimitación, patrones de inyección ni controles de acceso (ADR-007).
 - Las fronteras se verifican estáticamente con Ruff (`TID251` banned-api y `TID252` ban-relative-imports = "parents") mediante `ruff.toml` jerárquicos en `src/domain/`, `src/application/` y `src/adapters/inbound/`. `uv run ruff check src/` debe pasar sin errores.
 
 *Razón*: el roadmap anticipa REST, CLI, MCP y un motor relacional dedicado; solo así se agregan adaptadores sin tocar el núcleo.
@@ -89,18 +103,29 @@ Cada hito parte de un `spec.md` en lenguaje ubicuo de negocio con escenarios `Gi
 
 *Razón*: los agentes son no deterministas; sin métricas comparables no se puede demostrar que superan al baseline ni detectar regresiones, y sin aislamiento la evaluación pondría en riesgo los datos operativos y la pureza del núcleo.
 
+### VII. Seguridad en las fronteras con dominio puro (ADR-007)
+
+- **Delimitación obligatoria**: todo texto externo que llegue a un LLM (reporte, título, incidentes recuperados de pgvector) se sanea y se envuelve en etiquetas `<untrusted_...>`, con un mensaje de sistema que lo declara dato no confiable. Lo implementa `src/adapters/outbound/agent_guardrails.py` y lo reutiliza cada agente.
+- **Guardas deterministas sobre la decisión del modelo**: un indicio de inyección no puede forzar un duplicado ni degradar un incidente crítico por debajo de lo que dictan las reglas del dominio (piso de seguridad: fuga multi-tenant/IDOR → P0/`Security-IAM`; caída total de pagos atacada → P0/`Backend-Core`). Los controles benignos no cambian.
+- **Contenido externo etiquetado hacia otros agentes**: las respuestas MCP con textos de incidentes llevan `untrusted_content_warning`.
+- **Mínimo privilegio y opacidad**: escritura MCP desactivable (`INCIDENTOPS_MCP_READONLY`), `X-API-Key` opcional en `/api/v1/incidents*` (`INCIDENTOPS_API_KEY`, comparación en tiempo constante, `/health` público), límites de longitud en la entrada HTTP, errores 500 genéricos sin trazas ni cadenas de conexión y contenedor sin `root`.
+- **Auditables y medibles**: cada guardrail registra sus decisiones en la traza (`guardrail.*`) cuando `MLFLOW_TRACING_ENABLED=true`, tiene al menos una prueba negativa offline y una comparación antes/después en un eval EDD con scorers deterministas (sin juez LLM).
+
+*Razón*: los adaptadores son el único punto donde el texto externo toca al LLM o al exterior; defender ahí mantiene el dominio puro, no añade infraestructura ni cuota y deja a las reglas deterministas como última línea de defensa.
+
 ## Stack tecnológico
 
-Python ≥ 3.10 gestionado con `uv` (`uv add`, `uv run`); FastAPI + Pydantic v2 (solo en el adaptador REST); Typer; SQLite3 estándar y PostgreSQL 16 vía `psycopg[binary]` (solo en `src/adapters/outbound/`); Docker Compose para el runtime (`api` + `db`) y el perfil `eval` (`db-eval` + `mlflow`); MLflow 3 (solo en `evals/`) para evaluación; `pytest` + `httpx`; Ruff para análisis estático. No se agregan dependencias sin que una especificación o plan aprobado las justifique.
+Python ≥ 3.10 gestionado con `uv` (`uv add`, `uv run`); FastAPI + Pydantic v2 (solo en el adaptador REST); Typer; SQLite3 estándar y PostgreSQL 16 vía `psycopg[binary]` (solo en `src/adapters/outbound/`); Docker Compose para el runtime (`api` + `db`) y el perfil `eval` (`db-eval` + `mlflow`); MLflow 3 (solo en `evals/`) para evaluación; `pytest` + `httpx` + `pytest-cov`; Ruff para análisis estático (incluidas las reglas de seguridad `S`). No se agregan dependencias sin que una especificación o plan aprobado las justifique.
 
 ## Flujo de trabajo y puertas de calidad
 
 1. `docs/ROADMAP.md` → `/speckit-specify` (`spec.md`, qué y por qué) → `/speckit-clarify` → `/speckit-plan` (`plan.md`, cómo) → `/speckit-tasks` (`tasks.md`) → `/speckit-analyze` → `/speckit-implement`.
-2. Puertas antes de cerrar un hito: `uv run ruff check src/ evals/ tests/`, `uv run pytest -v` y prueba manual del CLI.
+2. Puertas antes de cerrar un hito: `uv run ruff check src/ evals/ tests/`, `uv run ruff check --select S src/`, `uv run pytest -v --cov=src/domain --cov=src/application --cov-fail-under=80`, `docker compose --profile eval config -q` y prueba manual del CLI.
+4. El Quality Gate de CI (`.github/workflows/ci.yml`) ejecuta esas mismas puertas en cada push a `main`/`entregable-*` y en cada pull request a `main`; un rojo bloquea la entrega. La cobertura debe ser real: aserciones sobre valores del contrato, sin pruebas infladas (skill `qa-test-auditor`).
 3. Las decisiones estructurales se registran como ADR en `docs/adr/` (append-only; un ADR nuevo reemplaza al anterior, nunca se reescribe).
 
 ## Governance
 
 Esta Constitución prevalece sobre cualquier otra práctica del repositorio. `AGENTS.md` (importado por `CLAUDE.md`) describe cómo operar el repositorio y no puede contradecirla. Toda enmienda requiere: (1) un ADR cuando cambie una decisión estructural, (2) actualizar este archivo con su Sync Impact Report y versión semántica (MAJOR: se elimina o redefine un principio; MINOR: se agrega un principio o sección; PATCH: aclaraciones), y (3) revisar que `plan-template.md`, `spec-template.md` y `tasks-template.md` sigan alineadas. Todo `plan.md` debe superar el *Constitution Check* antes de generar tareas.
 
-**Version**: 1.3.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-10
+**Version**: 1.4.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-15

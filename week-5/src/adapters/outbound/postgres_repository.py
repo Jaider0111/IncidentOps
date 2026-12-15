@@ -20,10 +20,7 @@ from src.domain.sla_calculator import SLA_POLICY_TABLE
 
 CONNECT_TIMEOUT_SECONDS = 3
 
-_SELECT_COLUMNS = """
-    i.incident_id, i.title, i.component, i.severity, i.status,
-    i.created_at, i.resolved_at, i.duplicate_group_key, i.recommended_team
-"""
+# Semana 5 (V4, ruff S608): consultas literales estáticas; los valores van siempre como parámetros.
 
 _SCHEMA_STATEMENTS = (
     """
@@ -158,7 +155,12 @@ class PostgresIncidentRepository:
 
     def get_incident(self, incident_id: str) -> Optional[Incident]:
         row = self._execute(
-            f"SELECT {_SELECT_COLUMNS} FROM incidents i WHERE i.incident_id = %s",
+            """
+            SELECT i.incident_id, i.title, i.component, i.severity, i.status,
+                   i.created_at, i.resolved_at, i.duplicate_group_key, i.recommended_team
+            FROM incidents i
+            WHERE i.incident_id = %s
+            """,
             (incident_id,),
         ).fetchone()
         return self._to_incident(row) if row else None
@@ -167,8 +169,9 @@ class PostgresIncidentRepository:
         self, duplicate_group_key: str, exclude_incident_id: Optional[str] = None
     ) -> List[Incident]:
         rows = self._execute(
-            f"""
-            SELECT {_SELECT_COLUMNS}
+            """
+            SELECT i.incident_id, i.title, i.component, i.severity, i.status,
+                   i.created_at, i.resolved_at, i.duplicate_group_key, i.recommended_team
             FROM incidents i
             WHERE i.duplicate_group_key = %s
               AND i.status = ANY(%s)
@@ -180,21 +183,17 @@ class PostgresIncidentRepository:
         return [self._to_incident(row) for row in rows]
 
     def list_active_incidents(self, component_filter: Optional[str] = None) -> List[Incident]:
-        params: list = [list(ACTIVE_STATUSES)]
-        component_clause = ""
-        if component_filter is not None:
-            component_clause = "AND i.component = %s"
-            params.append(component_filter)
         rows = self._execute(
-            f"""
-            SELECT {_SELECT_COLUMNS}
+            """
+            SELECT i.incident_id, i.title, i.component, i.severity, i.status,
+                   i.created_at, i.resolved_at, i.duplicate_group_key, i.recommended_team
             FROM incidents i
             INNER JOIN sla_policies p ON p.severity = i.severity
             WHERE i.status = ANY(%s)
-              {component_clause}
+              AND (%s::text IS NULL OR i.component = %s)
             ORDER BY i.created_at, i.incident_id
             """,
-            params,
+            (list(ACTIVE_STATUSES), component_filter, component_filter),
         ).fetchall()
         return [self._to_incident(row) for row in rows]
 

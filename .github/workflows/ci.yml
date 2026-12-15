@@ -1,5 +1,6 @@
-# Quality Gate de IncidentOps (Semana 5): estilo + fronteras hexagonales, pruebas con cobertura ≥ 80 %
-# sobre el núcleo (src/domain, src/application) y validación del docker-compose.
+# Quality Gate de IncidentOps (Semana 5): estilo + fronteras hexagonales, reglas de seguridad Ruff S
+# (bandit), pruebas con cobertura ≥ 80 % sobre el núcleo (src/domain, src/application) y validación
+# del docker-compose.
 # 100 % offline: sin GEMINI_API_KEY, sin Docker en ejecución y con MLFLOW_TRACING_ENABLED=false.
 name: CI
 
@@ -30,6 +31,8 @@ jobs:
       MLFLOW_TRACING_ENABLED: "false"
       INCIDENTOPS_MCP_READONLY: "false"
       MLFLOW_DISABLE_TELEMETRY: "true"
+      # Vacía: la API queda abierta en las pruebas; las de la spec 007 la definen con monkeypatch.
+      INCIDENTOPS_API_KEY: ""
     steps:
       - uses: actions/checkout@v7
 
@@ -44,6 +47,9 @@ jobs:
 
       - name: Ruff (estilo + fronteras hexagonales TID251)
         run: uv run ruff check src/ evals/ tests/
+
+      - name: Ruff S (seguridad estática, flake8-bandit; spec 007)
+        run: uv run ruff check --select S src/
 
       - name: Pytest con cobertura >= 80 % (src/domain y src/application)
         run: uv run pytest -v --cov=src/domain --cov=src/application --cov-report=term-missing --cov-fail-under=80

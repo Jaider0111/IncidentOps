@@ -9,6 +9,7 @@ Implementa el experimento práctico de la Fase 1 de la Semana 1 basado en:
 """
 
 import argparse
+import logging
 import ast
 import json
 from pathlib import Path
@@ -36,8 +37,8 @@ def count_tokens(text: str, encoding_name: str = "o200k_base") -> Tuple[int, str
         try:
             enc = tiktoken.get_encoding(encoding_name)
             return len(enc.encode(text)), f"tiktoken ({encoding_name})"
-        except Exception:
-            pass
+        except Exception as exc:  # sin red para descargar el vocabulario: se usa el estimador local
+            logging.getLogger(__name__).debug("tiktoken no disponible (%s); se usa el estimador BPE.", exc)
 
     # Respaldo BPE local en caso de ejecutar fuera del entorno virtual de `uv`
     chunks = re.findall(r"[A-Za-z_]+|\d+|\s+|[^\w\s]", text)

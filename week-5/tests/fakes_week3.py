@@ -57,7 +57,10 @@ class FakeLLM:
         self.schema = schema
         return self
 
-    def invoke(self, prompt: str) -> Any:
+    def invoke(self, prompt: Any) -> Any:
+        # Los agentes endurecidos (Semana 5) envían [SystemMessage, HumanMessage]: se guarda el texto.
+        if isinstance(prompt, (list, tuple)):
+            prompt = "\n\n".join(str(getattr(m, "content", m)) for m in prompt)
         self.prompts.append(prompt)
         if self.error:
             raise self.error

@@ -1,14 +1,22 @@
-"""Esquemas Pydantic v2 del adaptador REST (contratos HTTP, no reglas de negocio)."""
+"""Esquemas Pydantic v2 del adaptador REST (contratos HTTP, no reglas de negocio).
+
+Semana 5 (V4): límites de longitud en la frontera (OWASP API4, consumo de recursos). Un payload
+desmedido se rechaza con 422 antes de llegar al servicio, al LLM o a la base de datos.
+"""
 
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+MAX_INCIDENT_ID_CHARS = 64
+MAX_TITLE_CHARS = 200
+MAX_RAW_TEXT_CHARS = 4000
 
 
 class TriageRequest(BaseModel):
-    incident_id: str
-    raw_text: str
+    incident_id: str = Field(max_length=MAX_INCIDENT_ID_CHARS)
+    raw_text: str = Field(max_length=MAX_RAW_TEXT_CHARS)
 
 
 class TriageResponse(BaseModel):
@@ -41,9 +49,9 @@ class ActiveIncidentsSummaryResponse(BaseModel):
 
 
 class CreateIncidentRequest(BaseModel):
-    title: str
-    raw_text: str
-    incident_id: Optional[str] = None
+    title: str = Field(max_length=MAX_TITLE_CHARS)
+    raw_text: str = Field(max_length=MAX_RAW_TEXT_CHARS)
+    incident_id: Optional[str] = Field(default=None, max_length=MAX_INCIDENT_ID_CHARS)
     created_at: Optional[datetime] = None
     status: Optional[str] = None
 

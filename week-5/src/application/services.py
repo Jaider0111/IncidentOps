@@ -8,6 +8,7 @@ puertos de `src/application/ports.py`, sin conocer frameworks ni motores de BD.
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Callable, List, Optional
+import logging
 import uuid
 
 from src.application.ports import (
@@ -27,6 +28,8 @@ from src.domain.models import (
 )
 from src.domain.sla_calculator import evaluate_sla_status, normalize_timestamp
 from src.domain.triage_rules import classify_incident_report
+
+logger = logging.getLogger(__name__)
 
 
 class ValidationError(ValueError):
@@ -254,8 +257,8 @@ class IncidentService:
         if self._semantic_store is not None:
             try:
                 self._semantic_store.index_incident(incident, clean_text)
-            except Exception:  # el índice semántico nunca bloquea el registro
-                pass
+            except Exception:  # el índice semántico nunca bloquea el registro, pero queda en el log
+                logger.warning("No se pudo indexar %s en el índice semántico.", clean_id, exc_info=True)
         return IncidentRegistration(
             incident_id=clean_id,
             title=clean_title,

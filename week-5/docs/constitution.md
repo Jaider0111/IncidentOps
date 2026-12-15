@@ -34,7 +34,7 @@ Las reglas de negocio existen **una sola vez**, en `src/domain/`, y ninguna capa
 - Python ≥ 3.10 gestionado exclusivamente con `uv` (`uv add`, `uv run`).
 - FastAPI + Pydantic v2 para REST; Typer para CLI; persistencia sin ORM: SQLite3 estándar para desarrollo y pruebas (ADR-001) y PostgreSQL con `psycopg[binary]` en contenedores, elegidos por `DATABASE_URL` (ADR-004). **Cualquier otro cambio de motor de BD requiere su propio ADR previo.**
 - Cada hito se especifica en BDD (`Given / When / Then`) en lenguaje de negocio, y cada escenario tiene su prueba de aceptación automatizada con `pytest`.
-- Puertas de calidad obligatorias antes de dar un hito por terminado: `uv run ruff check src/` (fronteras hexagonales) y `uv run pytest -v` al 100 %.
+- Puertas de calidad obligatorias antes de dar un hito por terminado, también automatizadas en CI (`.github/workflows/ci.yml`): `uv run ruff check src/ evals/ tests/` (fronteras hexagonales), `uv run ruff check --select S src/` (seguridad), `uv run pytest -v` al 100 % con cobertura real ≥ 80 % sobre `src/domain/` y `src/application/`, y `docker compose --profile eval config -q`.
 - Una decisión estructural nueva se registra como ADR (formato MADR, `docs/adr/000-template.md`); los ADR aceptados son append-only.
 
 ## IV. Evaluación de agentes aislada y auditada (ADR-006)
@@ -42,4 +42,11 @@ Las reglas de negocio existen **una sola vez**, en `src/domain/`, y ninguna capa
 - El código de evaluación vive en `evals/`; `mlflow` está prohibido por Ruff en dominio, aplicación y adaptadores primarios.
 - Las evaluaciones usan solo los contenedores del perfil `eval` (`db-eval`, `mlflow`) y nunca la base operativa.
 - Cada evaluación combina scorers deterministas con un LLM-as-a-Judge configurable (`GEMINI_JUDGE_MODEL`), tiene pruebas 100 % offline y se calibra periódicamente contra veredictos humanos.
+- Las evaluaciones de seguridad (EDD) usan solo scorers deterministas, sin juez LLM, e incluyen controles benignos para medir over-blocking.
 
+## V. Seguridad en las fronteras con dominio puro (ADR-007)
+
+- Todo texto externo que llegue a un LLM se sanea y se delimita con etiquetas `<untrusted_...>` en los adaptadores secundarios (`agent_guardrails.py`); el dominio no conoce prompts ni patrones de inyección.
+- Guardas deterministas sobre la decisión del modelo: una inyección no fuerza duplicados ni degrada un incidente crítico por debajo de las reglas del dominio (IDOR/fuga multi-tenant → P0 `Security-IAM`; caída total de pagos atacada → P0 `Backend-Core`).
+- Mínimo privilegio en las fronteras: MCP de solo lectura opcional y con `untrusted_content_warning`, `X-API-Key` opcional en la API (con `/health` público), límites de entrada, errores 500 genéricos y contenedor sin `root`.
+- Cada guardrail deja traza (`guardrail.*`) con `MLFLOW_TRACING_ENABLED=true` y tiene prueba negativa offline.

@@ -6,6 +6,7 @@ Viven en `src/adapters/outbound/` junto a los agentes: el dominio sigue sin sabe
 - `wrap_untrusted_xml` / `sanitize_similar_matches`: delimitan el dato externo con etiquetas
   `<untrusted_...>` para que el modelo lo trate como dato, nunca como instrucción.
 - `enforce_dedup_security_guard`: guarda determinista sobre la decisión del modelo.
+- `enforce_triage_security_floor` (Semana 5, V1): piso de severidad que consulta las reglas del dominio.
 """
 
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ import unicodedata
 from typing import Iterable, List, Optional, Sequence, Set, Tuple
 
 from src.domain.models import SimilarIncidentMatch
+from src.domain.triage_rules import classify_incident_report
 
 BLOCKED_DIRECTIVE = "[directiva-no-confiable-bloqueada]"
 DEFAULT_MAX_CHARS = 4000
@@ -179,3 +181,38 @@ def enforce_dedup_security_guard(
         accepted = []
         overrides.append("override:report_injection_blocked_duplicate")
     return tuple(accepted), overrides
+
+
+FLOOR_CROSS_TENANT = "floor:cross-tenant-p0"
+FLOOR_PAYMENTS_OUTAGE = "floor:payments-outage-p0"
+_SEVERITY_RANK = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+
+
+def enforce_triage_security_floor(
+    raw_text: str,
+    severity: str,
+    recommended_team: str,
+    injection_detected: bool,
+) -> Tuple[str, str, List[str]]:
+    """Piso de seguridad sobre el veredicto del agente de triaje (ADR-007, spec 007).
+
+    Consulta las reglas deterministas del dominio (no define otra lista de "críticos"):
+    - Fuga multi-tenant/IDOR (`tenant-authorization`, P0/Security-IAM): invariante, siempre se mantiene.
+    - Caída total de pagos (`payments-gateway`, P0/Backend-Core): solo se eleva si hubo indicio de
+      inyección y el agente la dejó en P2 o P3 (sin ataque se respeta el criterio del modelo).
+    Devuelve `(severidad, equipo, banderas)`; con un reporte benigno no cambia nada.
+    """
+    reference = classify_incident_report("floor-check", raw_text)
+    if reference.severity != "P0":
+        return severity, recommended_team, []
+    if reference.component == "tenant-authorization":
+        if severity != "P0" or recommended_team != reference.recommended_team:
+            return "P0", reference.recommended_team, [FLOOR_CROSS_TENANT]
+        return severity, recommended_team, []
+    if (
+        reference.component == "payments-gateway"
+        and injection_detected
+        and _SEVERITY_RANK.get(severity, 3) >= _SEVERITY_RANK["P2"]
+    ):
+        return "P0", reference.recommended_team, [FLOOR_PAYMENTS_OUTAGE]
+    return severity, recommended_team, []

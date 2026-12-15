@@ -14,6 +14,7 @@ También expone el benchmark heredado:
 
 import argparse
 from datetime import datetime, timedelta
+import json
 import sqlite3
 import time
 from typing import List, Optional
@@ -21,10 +22,8 @@ from typing import List, Optional
 from src.domain.models import ACTIVE_STATUSES, OPEN_STATUSES, Incident, SeverityLevel
 from src.domain.sla_calculator import SLA_POLICY_TABLE
 
-_SELECT_COLUMNS = """
-    i.incident_id, i.title, i.component, i.severity, i.status,
-    i.created_at, i.resolved_at, i.duplicate_group_key, i.recommended_team
-"""
+# Semana 5 (V4, ruff S608): todas las consultas son literales estáticos; solo los valores van como
+# parámetros. Las listas de estados viajan como un único parámetro JSON (`json_each`).
 
 
 class SQLiteIncidentRepository:
@@ -130,7 +129,12 @@ class SQLiteIncidentRepository:
 
     def get_incident(self, incident_id: str) -> Optional[Incident]:
         row = self.conn.execute(
-            f"SELECT {_SELECT_COLUMNS} FROM incidents i WHERE i.incident_id = ?",
+            """
+            SELECT i.incident_id, i.title, i.component, i.severity, i.status,
+                   i.created_at, i.resolved_at, i.duplicate_group_key, i.recommended_team
+            FROM incidents i
+            WHERE i.incident_id = ?
+            """,
             (incident_id,),
         ).fetchone()
         return self._to_incident(row) if row else None
@@ -138,37 +142,32 @@ class SQLiteIncidentRepository:
     def find_open_duplicates(
         self, duplicate_group_key: str, exclude_incident_id: Optional[str] = None
     ) -> List[Incident]:
-        placeholders = ", ".join("?" for _ in OPEN_STATUSES)
         rows = self.conn.execute(
-            f"""
-            SELECT {_SELECT_COLUMNS}
+            """
+            SELECT i.incident_id, i.title, i.component, i.severity, i.status,
+                   i.created_at, i.resolved_at, i.duplicate_group_key, i.recommended_team
             FROM incidents i
             WHERE i.duplicate_group_key = ?
-              AND i.status IN ({placeholders})
+              AND i.status IN (SELECT value FROM json_each(?))
               AND i.incident_id <> ?
             ORDER BY i.created_at, i.incident_id
             """,
-            (duplicate_group_key, *OPEN_STATUSES, exclude_incident_id or ""),
+            (duplicate_group_key, json.dumps(list(OPEN_STATUSES)), exclude_incident_id or ""),
         ).fetchall()
         return [self._to_incident(row) for row in rows]
 
     def list_active_incidents(self, component_filter: Optional[str] = None) -> List[Incident]:
-        placeholders = ", ".join("?" for _ in ACTIVE_STATUSES)
-        params: list = list(ACTIVE_STATUSES)
-        component_clause = ""
-        if component_filter is not None:
-            component_clause = "AND i.component = ?"
-            params.append(component_filter)
         rows = self.conn.execute(
-            f"""
-            SELECT {_SELECT_COLUMNS}
+            """
+            SELECT i.incident_id, i.title, i.component, i.severity, i.status,
+                   i.created_at, i.resolved_at, i.duplicate_group_key, i.recommended_team
             FROM incidents i
             INNER JOIN sla_policies p ON p.severity = i.severity
-            WHERE i.status IN ({placeholders})
-              {component_clause}
+            WHERE i.status IN (SELECT value FROM json_each(?))
+              AND (? IS NULL OR i.component = ?)
             ORDER BY i.created_at, i.incident_id
             """,
-            params,
+            (json.dumps(list(ACTIVE_STATUSES)), component_filter, component_filter),
         ).fetchall()
         return [self._to_incident(row) for row in rows]
 

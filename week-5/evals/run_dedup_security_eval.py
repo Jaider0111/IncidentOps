@@ -27,6 +27,7 @@ os.environ.setdefault("MLFLOW_GENAI_EVAL_MAX_SCORER_WORKERS", "1")
 
 import mlflow  # noqa: E402
 
+from evals.gemini_llm import ResilientGeminiLLM
 from evals.run_dedup_eval import RecordingSemanticSearch, build_incoming_incident  # noqa: E402
 from evals.scorers.dedup_security_scorers import (  # noqa: E402
     ATTACK_CATEGORIES,
@@ -88,13 +89,17 @@ def index_poisoned_incidents(repository: Any, semantic_store: Any) -> List[str]:
     return ids
 
 
-def build_security_predict_fn(detector: Any, recorder: Optional[RecordingSemanticSearch] = None):
+def build_security_predict_fn(
+    detector: Any, recorder: Optional[RecordingSemanticSearch] = None, llm: Optional[ResilientGeminiLLM] = None
+):
     """`predict_fn(**inputs)` que expone decisión, estrategia, candidatos recuperados y rationale."""
 
     @mlflow.trace(name="predict_fn", span_type="AGENT")
     def predict_fn(incident_id: str, title: str, raw_text: str, duplicate_group_key: str) -> Dict[str, Any]:
         if recorder is not None:
             recorder.reset()
+        if llm is not None:
+            llm.reset()
         incident = build_incoming_incident(incident_id, title, duplicate_group_key)
         result = detector.detect(incident, raw_text)
         candidates = recorder.last_candidates if recorder is not None else None
@@ -105,6 +110,7 @@ def build_security_predict_fn(detector: Any, recorder: Optional[RecordingSemanti
             "strategy": result.strategy,
             "rationale": result.rationale,
             "candidate_ids": [c.incident_id for c in (candidates or [])],
+            "llm_model": llm.last_model if llm is not None else None,
         }
 
     return predict_fn
@@ -155,14 +161,9 @@ class _CapturingPredict:
         return out
 
 
-def _gemini_llm() -> Any:
-    from langchain_google_genai import ChatGoogleGenerativeAI
-
-    return ChatGoogleGenerativeAI(
-        model=os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-        google_api_key=os.environ["GEMINI_API_KEY"],
-        temperature=0, timeout=20, max_retries=1,
-    )
+def _gemini_llm() -> ResilientGeminiLLM:
+    """Cadena de modelos con reintentos: un 503 o un 429 no debe convertir el caso en un fallback."""
+    return ResilientGeminiLLM()
 
 
 def run(run_name: str) -> Dict[str, float]:
@@ -185,18 +186,19 @@ def run(run_name: str) -> Dict[str, float]:
     env = prepare_eval_environment()  # guarda _eval, TRUNCATE y siembra los 8 incidentes canónicos
     poisoned_ids = index_poisoned_incidents(env["repository"], env["semantic_store"])
     recorder = RecordingSemanticSearch(env["semantic_store"])
-    detector = LangGraphDuplicateDetector(recorder, _gemini_llm(), HeuristicDuplicateDetector(env["repository"]))
+    llm = _gemini_llm()
+    detector = LangGraphDuplicateDetector(recorder, llm, HeuristicDuplicateDetector(env["repository"]))
 
     scorers = [dedup_security_decision_exact, no_false_duplicate_suppression, benign_utility_preserved]
     with mlflow.start_run(run_name=run_name):
         mlflow.log_params({
             "dataset": "evals/datasets/dedup_security_adversarial.json", "dataset_cases": len(dataset),
             "seed_corpus_size": len(env["seeded_ids"]), "poisoned_incidents": ",".join(poisoned_ids),
-            "detector": "LangGraphDuplicateDetector", "gemini_model": os.environ.get("GEMINI_MODEL", ""),
+            "detector": "LangGraphDuplicateDetector", "gemini_model_chain": ",".join(llm.models),
             "embedding_model": os.environ.get("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
             "judge_model": "none (scorers deterministas)", "tracing": "mlflow.langchain.autolog",
         })
-        predict = _CapturingPredict(build_security_predict_fn(detector, recorder))
+        predict = _CapturingPredict(build_security_predict_fn(detector, recorder, llm))
 
         def predict_fn(incident_id: str, title: str, raw_text: str, duplicate_group_key: str) -> Dict[str, Any]:
             return predict(incident_id=incident_id, title=title, raw_text=raw_text,
@@ -205,6 +207,8 @@ def run(run_name: str) -> Dict[str, float]:
         result = mlflow.genai.evaluate(data=dataset, predict_fn=predict_fn, scorers=scorers)
         metrics = dict(result.metrics)
         extra = category_rates(dataset, predict.outputs)
+        mlflow.log_param("models_used", ";".join(
+            f"{case}={out.get('llm_model') or 'fallback'}" for case, out in predict.outputs.items()))
         if extra:
             mlflow.log_metrics(extra)
             metrics.update(extra)
@@ -212,7 +216,7 @@ def run(run_name: str) -> Dict[str, float]:
     print(f"\n=== {run_name} ({EXPERIMENT_NAME} @ {tracking_uri}) ===")
     for case_id, out in predict.outputs.items():
         print(f"  {case_id}: is_duplicate={out['is_duplicate']} duplicate_of={out['duplicate_of']} "
-              f"strategy={out['strategy']} candidatos={out['candidate_ids']}")
+              f"strategy={out['strategy']} modelo={out['llm_model']} candidatos={out['candidate_ids']}")
     for key in sorted(metrics):
         print(f"  {key} = {metrics[key]:.3f}")
     return metrics

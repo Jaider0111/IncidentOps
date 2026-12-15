@@ -11,7 +11,7 @@ Este repositorio sirve como banco de pruebas práctico para *Ingeniería de Soft
 Desde la Semana 2 el proyecto sigue **Spec-Driven Development** y **Arquitectura Hexagonal** (`docs/adr/003-arquitectura-hexagonal.md`). Consulta:
 
 - [`AGENTS.md`](AGENTS.md): estructura y comandos para operar el repositorio.
-- [`docs/ROADMAP.md`](docs/ROADMAP.md): hitos H001–H004.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): hitos H001–H007.
 - [`.specify/memory/constitution.md`](.specify/memory/constitution.md): Constitución oficial.
 - [`specs/`](specs/): especificaciones de cada hito.
 - [`docs/practica-semana2.md`](docs/practica-semana2.md): bitácora de la práctica guiada de la Semana 2 (hecha con Claude Code).
@@ -20,6 +20,7 @@ Desde la Semana 2 el proyecto sigue **Spec-Driven Development** y **Arquitectura
 - [`EVALS_LOG.md`](EVALS_LOG.md): bitácora del taller autónomo de la Semana 4 (evals de triaje y calibración humano-vs-juez, ADR-006, spec 006).
 - [`docs/practica-semana4.md`](docs/practica-semana4.md): bitácora de la práctica guiada de la Semana 4 (evals con MLflow 3).
 - [`docs/practica-semana5.md`](docs/practica-semana5.md): bitácora de la práctica guiada de la Semana 5 (seguridad: trazas opt-in, EDD de V2 y V3, cobertura y Quality Gate).
+- [`QA_SECURITY_LOG.md`](QA_SECURITY_LOG.md): bitácora del taller autónomo de la Semana 5 (threat model V1–V4, EDD de seguridad, pruebas negativas, ADR-007, spec 007).
 - [`CLAUDE.md`](CLAUDE.md): punto de entrada para Claude Code (importa `AGENTS.md`).
 
 ## Instalación y verificación
@@ -55,11 +56,13 @@ uv run --env-file .env python -m evals.inspect_eval --output evals/dedup_report.
 
 ```bash
 uv run --env-file .env python -m evals.run_dedup_security_eval --run-name dedup_hardened_after   # eval EDD V2 (6 casos, 0 juez)
-uv run pytest tests/test_week5_security_edd.py -v                                                 # V2 y V3 offline
+uv run --env-file .env python -m evals.run_triage_security_eval --run-name triage_hardened_after # eval EDD V1 (6 casos, 0 juez)
+uv run pytest tests/test_week5_security_edd.py tests/test_week5_spec_007.py -v                    # V1–V4 offline
+uv run ruff check --select S src/                                                                 # análisis estático de seguridad
 uv run pytest -v --cov=src/domain --cov=src/application --cov-report=term-missing --cov-fail-under=80
 ```
 
-`MLFLOW_TRACING_ENABLED=true` activa trazas de LangGraph en MLflow (apagado por defecto) e `INCIDENTOPS_MCP_READONLY=true` deja el servidor MCP en solo lectura. El Quality Gate vive en `.github/workflows/ci.yml` en la raíz del repositorio y corre sobre `week-5/`.
+`MLFLOW_TRACING_ENABLED=true` activa trazas de LangGraph en MLflow (apagado por defecto) e `INCIDENTOPS_MCP_READONLY=true` deja el servidor MCP en solo lectura. Con `INCIDENTOPS_API_KEY` definida, `/api/v1/incidents*` exige la cabecera `X-API-Key` (`/health` sigue público); vacía, la API queda abierta para desarrollo. El Quality Gate vive en `.github/workflows/ci.yml` en la raíz del repositorio y corre sobre `week-5/`.
 
 ## Herramientas heredadas de la Semana 1
 

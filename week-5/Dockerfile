@@ -20,8 +20,9 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 COPY data ./data
 
-RUN useradd --create-home --uid 10001 incidentops
-USER incidentops
+# Semana 5 (V4): el proceso nunca corre como root dentro del contenedor.
+RUN useradd --create-home --uid 10001 appuser
+USER appuser
 
 EXPOSE 8000
 
