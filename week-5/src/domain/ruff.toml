@@ -1,0 +1,26 @@
+# Frontera hexagonal: el dominio es puro (solo stdlib y `src.domain`).
+extend = "../../pyproject.toml"
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "parents"
+
+[lint.flake8-tidy-imports.banned-api]
+"src.application".msg = "El dominio no depende de la capa de aplicación (ADR-003)."
+"src.adapters".msg = "El dominio no depende de adaptadores (ADR-003)."
+"fastapi".msg = "Sin frameworks HTTP en el dominio (ADR-003)."
+"starlette".msg = "Sin frameworks HTTP en el dominio (ADR-003)."
+"pydantic".msg = "El dominio usa dataclasses de la stdlib, no Pydantic (ADR-003)."
+"typer".msg = "Sin frameworks CLI en el dominio (ADR-003)."
+"click".msg = "Sin frameworks CLI en el dominio (ADR-003)."
+"uvicorn".msg = "Sin servidores en el dominio (ADR-003)."
+"httpx".msg = "Sin clientes HTTP en el dominio (ADR-003)."
+"requests".msg = "Sin clientes HTTP en el dominio (ADR-003)."
+"sqlite3".msg = "Sin drivers de BD en el dominio (ADR-003)."
+"psycopg".msg = "Sin drivers de BD en el dominio (ADR-003, ADR-004)."
+"sqlalchemy".msg = "Sin ORMs (Constitución, ADR-001)."
+"langgraph".msg = "Sin frameworks de agentes en el núcleo (ADR-005): van en src/adapters/outbound/."
+"langchain_core".msg = "Sin SDKs de LLM en el núcleo (ADR-005)."
+"langchain_google_genai".msg = "Sin SDKs de LLM en el núcleo (ADR-005)."
+"mcp".msg = "MCP es un adaptador primario (src/adapters/inbound/mcp_server.py)."
+"pgvector".msg = "pgvector es un adaptador de salida (ADR-005)."
+"mlflow".msg = "Sin MLflow en el dominio: la evaluación vive en evals/ (Semana 4)."

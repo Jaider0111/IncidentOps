@@ -1,0 +1,23 @@
+# Frontera hexagonal: la aplicación solo usa stdlib, `src.domain` y sus propios puertos.
+extend = "../../pyproject.toml"
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "parents"
+
+[lint.flake8-tidy-imports.banned-api]
+"src.adapters".msg = "La aplicación depende de puertos (ports.py), nunca de adaptadores (ADR-003)."
+"fastapi".msg = "Sin frameworks HTTP en la aplicación; eso vive en src/adapters/inbound/ (ADR-003)."
+"starlette".msg = "Sin frameworks HTTP en la aplicación (ADR-003)."
+"pydantic".msg = "La aplicación usa dataclasses; Pydantic solo en el adaptador REST (ADR-003)."
+"typer".msg = "Sin frameworks CLI en la aplicación (ADR-003)."
+"click".msg = "Sin frameworks CLI en la aplicación (ADR-003)."
+"uvicorn".msg = "Sin servidores en la aplicación (ADR-003)."
+"sqlite3".msg = "Sin drivers de BD en la aplicación; usa IncidentRepositoryPort (ADR-003)."
+"psycopg".msg = "Sin drivers de BD en la aplicación; usa IncidentRepositoryPort (ADR-003, ADR-004)."
+"sqlalchemy".msg = "Sin ORMs (Constitución, ADR-001)."
+"langgraph".msg = "Sin frameworks de agentes en el núcleo (ADR-005): van en src/adapters/outbound/."
+"langchain_core".msg = "Sin SDKs de LLM en el núcleo (ADR-005)."
+"langchain_google_genai".msg = "Sin SDKs de LLM en el núcleo (ADR-005)."
+"mcp".msg = "MCP es un adaptador primario (src/adapters/inbound/mcp_server.py)."
+"pgvector".msg = "pgvector es un adaptador de salida (ADR-005)."
+"mlflow".msg = "Sin MLflow en la aplicación: la evaluación vive en evals/ (Semana 4)."

@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+*.db
+.pytest_cache/
+.vscode/
+# Semana 4: reportes temporales de evals y artefactos locales de MLflow
+evals/*_report.md
+mlruns/
+mlartifacts/
+# Semana 5: cobertura local de pytest-cov
+.coverage
+htmlcov/

@@ -1,0 +1,52 @@
+# Quality Gate de IncidentOps (Semana 5): estilo + fronteras hexagonales, pruebas con cobertura ≥ 80 %
+# sobre el núcleo (src/domain, src/application) y validación del docker-compose.
+# 100 % offline: sin GEMINI_API_KEY, sin Docker en ejecución y con MLFLOW_TRACING_ENABLED=false.
+name: CI
+
+# Vive en la raíz del repositorio (GitHub Actions solo lee .github/workflows/ de la raíz) y ejecuta
+# el proyecto acumulado de la semana activa (week-5/).
+on:
+  push:
+    branches: [main, "entregable-*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        # Carpeta del proyecto uv de la semana activa; cámbiala al pasar a la siguiente semana.
+        working-directory: week-5
+    env:
+      MLFLOW_TRACING_ENABLED: "false"
+      INCIDENTOPS_MCP_READONLY: "false"
+      MLFLOW_DISABLE_TELEMETRY: "true"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: week-5/uv.lock
+
+      - name: Instalar dependencias (reproducible desde uv.lock)
+        run: uv sync --locked
+
+      - name: Ruff (estilo + fronteras hexagonales TID251)
+        run: uv run ruff check src/ evals/ tests/
+
+      - name: Pytest con cobertura >= 80 % (src/domain y src/application)
+        run: uv run pytest -v --cov=src/domain --cov=src/application --cov-report=term-missing --cov-fail-under=80
+
+      - name: Validar docker compose (perfil eval)
+        run: docker compose --profile eval config -q

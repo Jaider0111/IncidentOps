@@ -1,0 +1,22 @@
+# Frontera hexagonal: los adaptadores primarios delegan en IncidentService.
+extend = "../../../pyproject.toml"
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "parents"
+
+[lint.flake8-tidy-imports.banned-api]
+"sqlite3".msg = "Los adaptadores primarios no usan drivers de BD; obtén el repositorio con src.adapters.outbound.factory."
+"psycopg".msg = "Los adaptadores primarios no usan drivers de BD; obtén el repositorio con src.adapters.outbound.factory."
+"src.adapters.outbound.postgres_repository".msg = "No importes repositorios concretos; usa src.adapters.outbound.factory."
+"sqlalchemy".msg = "Sin ORMs (Constitución, ADR-001)."
+"src.adapters.outbound.sqlite_repository".msg = "No importes repositorios concretos; usa src.adapters.outbound.factory."
+"src.domain.triage_rules".msg = "No invoques reglas del dominio directamente; delega en IncidentService (paridad REST/CLI)."
+"src.domain.sla_calculator".msg = "No invoques reglas del dominio directamente; delega en IncidentService (paridad REST/CLI)."
+"langgraph".msg = "Los adaptadores primarios no usan LangGraph; compón con src.adapters.outbound.factory."
+"langchain_core".msg = "Los adaptadores primarios no usan SDKs de LLM; compón con factory."
+"langchain_google_genai".msg = "Los adaptadores primarios no usan SDKs de LLM; compón con factory."
+"pgvector".msg = "Los adaptadores primarios no usan pgvector; compón con factory."
+"src.adapters.outbound.pgvector_semantic_store".msg = "Usa create_incident_service() de factory."
+"src.adapters.outbound.langgraph_duplicate_detector".msg = "Usa create_incident_service() de factory."
+"src.adapters.outbound.langgraph_triage_agent".msg = "Usa create_incident_service() de factory."
+"mlflow".msg = "Los adaptadores primarios no usan MLflow: la evaluación vive en evals/ (Semana 4)."
